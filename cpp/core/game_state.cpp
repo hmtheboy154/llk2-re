@@ -576,6 +576,13 @@ void GameState::process_selection(uint64_t now_ms) {
 }
 
 bool GameState::complete_matched_pair(uint64_t now_ms) {
+    if (now_ms > last_wall_ms_) {
+        if (!no_time_limit_) {
+            last_tick_ms_ += static_cast<float>(now_ms - last_wall_ms_);
+        }
+        last_wall_ms_ = now_ms;
+    }
+
     animating_link_ = false;
     bool did_deadlock_shuffle = false;
     board_.cell(pending_c1_, pending_r1_).occupied = false;
@@ -654,7 +661,6 @@ bool GameState::complete_matched_pair(uint64_t now_ms) {
             });
         }
     }
-    last_wall_ms_ = now_ms;
     return did_deadlock_shuffle;
 }
 

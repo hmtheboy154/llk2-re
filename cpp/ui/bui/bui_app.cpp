@@ -1384,7 +1384,7 @@ void BuiApp::open_records_modal(int editable_rank) {
         int iscore = static_cast<int>(std::lround(e.score));
         add_cell(i + 2, 0, std::to_string(i + 1), "center", hl, hl);
         BKNode* nm_lbl = add_cell(i + 2, 1, e.name, "left", hl, hl);
-        add_cell(i + 2, 2, std::to_string(iscore), "right", hl, hl);
+        add_cell(i + 2, 2, iscore > 0 ? std::to_string(iscore) : std::string(), "right", hl, hl);
         if (hl) {
             modal_rank_name_lbl_ = nm_lbl;
         }

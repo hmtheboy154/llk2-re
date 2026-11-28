@@ -35,7 +35,7 @@ The core game engine (`libllk2_core`) is written in pure C++20 with zero UI depe
   4. Stage 4 — Shift Left
   5. Stage 5 — Shift Right
   6. Stage 6 — Split Left / Right
-  7. Stage 7 — Gather Top / Bottom
+  7. Stage 7 — Gather Left / Right
 - **RNG, Timing & Scoring**:
   - Authentic VB5 `Rnd` linear congruential generator (`rtcRandomNext`) seeded from wall-clock time (`Randomize Timer`).
   - `600`-second stage timer, `10` starting auto-shuffles (`+1` per cleared stage), `200 ms` 3-pass lightning beam animation (`White -> Red -> Yellow`), and exact `v1.02` scoring (`+20` per matched pair, remaining seconds bonus per stage, `lives × 50` on all-clear or timeout).

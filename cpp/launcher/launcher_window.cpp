@@ -1435,7 +1435,7 @@ void LauncherWindow::refresh_scores_table() {
         name_item->setFlags(name_item->flags() | Qt::ItemIsEditable);
 
         int sc = static_cast<int>(std::lround(e.score));
-        auto* score_item = new QTableWidgetItem(sc > 0 ? QString::number(sc) : "0");
+        auto* score_item = new QTableWidgetItem(sc > 0 ? QString::number(sc) : QString());
         score_item->setFlags(score_item->flags() & ~Qt::ItemIsEditable);
         score_item->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
 

@@ -193,7 +193,56 @@ static void test_renderer_and_audio_with_assets(const std::filesystem::path& ass
     assert(audio.current_midi_track() == -1);
     assert(!audio.is_midi_playing());
 
+    // Verify monophonic SFX cut-off (matching Win32 sndPlaySoundA SND_ASYNC):
+    // Trigger long 205.wav (~1177 ms), then immediately trigger short 202.wav (~45 ms).
+    // After advancing 100 ms (4410 frames), 202.wav has finished and 205.wav must NOT still be playing!
+    audio.play_sfx(205);
+    audio.play_sfx(202);
+    std::vector<float> sfx_drain(4410 * 2, 0.0f);
+    audio.mix_audio_frames(sfx_drain.data(), 4410);
+    std::vector<float> sfx_after(1024 * 2, 0.0f);
+    audio.mix_audio_frames(sfx_after.data(), 1024);
+    float tail_amp = 0.0f;
+    for (float s : sfx_after) {
+        tail_amp = std::max(tail_amp, std::fabs(s));
+    }
+    assert(tail_amp == 0.0f);
+
     audio.shutdown();
+
+    // Verify .wav OST streaming support (alongside .flac / .mp3) using a temporary pack copy
+    {
+        auto tmp_wav_pack = std::filesystem::temp_directory_path() / "llk2_test_wav_ost_pack";
+        std::filesystem::remove_all(tmp_wav_pack);
+        std::filesystem::copy(assets_dir, tmp_wav_pack, std::filesystem::copy_options::recursive);
+        std::filesystem::remove_all(tmp_wav_pack / "ost");
+        std::filesystem::create_directories(tmp_wav_pack / "ost");
+        for (int tid = 101; tid <= 103; ++tid) {
+            std::filesystem::copy_file(assets_dir / "sfx" / "205.wav",
+                                       tmp_wav_pack / "ost" / (std::to_string(tid) + ".wav"));
+        }
+        AssetManager wav_assets;
+        assert(wav_assets.load_from_dir(tmp_wav_pack, &err));
+        assert(wav_assets.has_ost_tracks());
+
+        Config wav_cfg;
+        wav_cfg.music_on = true;
+        wav_cfg.midi_backend = MidiBackend::OstAudio;
+        AudioEngine wav_audio;
+        assert(wav_audio.init(wav_assets, wav_cfg, &err));
+        assert(wav_audio.is_midi_playing());
+        assert(wav_audio.current_midi_track() == 0);
+
+        std::vector<float> wav_ost_pcm(2048 * 2, 0.0f);
+        wav_audio.mix_audio_frames(wav_ost_pcm.data(), 2048);
+        float wav_ost_amp = 0.0f;
+        for (float s : wav_ost_pcm) {
+            wav_ost_amp = std::max(wav_ost_amp, std::fabs(s));
+        }
+        assert(wav_ost_amp > 0.001f);
+        wav_audio.shutdown();
+        std::filesystem::remove_all(tmp_wav_pack);
+    }
 
     // 3. Verify 4-language i18n JSON catalogs (zh-TW, zh-CN, en, vi) and Rules overlay config
     I18n i18n;

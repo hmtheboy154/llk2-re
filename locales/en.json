@@ -96,7 +96,7 @@
   "inspector.shift.3": "Shift Left",
   "inspector.shift.4": "Shift Right",
   "inspector.shift.5": "Split Left/Right",
-  "inspector.shift.6": "Gather Top/Bottom",
+  "inspector.shift.6": "Gather Left/Right",
 
   "rules.use_overlay": "1",
   "rules.turn_0": "No\nTurns",

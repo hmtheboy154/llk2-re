@@ -10,6 +10,9 @@
 #define DR_FLAC_IMPLEMENTATION
 #include "dr_flac.h"
 
+#define DR_WAV_IMPLEMENTATION
+#include "dr_wav.h"
+
 #define DR_MP3_IMPLEMENTATION
 #include "dr_mp3.h"
 
@@ -390,6 +393,12 @@ void AudioEngine::close_ost_stream_locked() {
         drflac_close(static_cast<drflac*>(ost_flac_));
         ost_flac_ = nullptr;
     }
+    if (ost_wav_) {
+        auto* w = static_cast<drwav*>(ost_wav_);
+        drwav_uninit(w);
+        delete w;
+        ost_wav_ = nullptr;
+    }
     if (ost_mp3_) {
         auto* m = static_cast<drmp3*>(ost_mp3_);
         drmp3_uninit(m);
@@ -413,6 +422,17 @@ bool AudioEngine::open_ost_stream(const std::filesystem::path& ost_path) {
         if (!f) return false;
         ost_flac_ = f;
         ost_channels_ = std::max<uint32_t>(1, f->channels);
+        ost_finished_.store(false, std::memory_order_release);
+        ost_playing_.store(true, std::memory_order_release);
+        return true;
+    } else if (ext == ".wav") {
+        auto* w = new drwav{};
+        if (!drwav_init_file(w, ost_path.string().c_str(), nullptr)) {
+            delete w;
+            return false;
+        }
+        ost_wav_ = w;
+        ost_channels_ = std::max<uint32_t>(1, w->channels);
         ost_finished_.store(false, std::memory_order_release);
         ost_playing_.store(true, std::memory_order_release);
         return true;
@@ -663,10 +683,13 @@ void AudioEngine::mix_audio_frames(float* out_stereo_frames, int num_frames) {
     if (!out_stereo_frames || num_frames <= 0) return;
     std::fill(out_stereo_frames, out_stereo_frames + static_cast<size_t>(num_frames) * CHANNELS, 0.0f);
 
-    // Drain lock-free SFX trigger queue into active_voices_
+    // Drain lock-free SFX trigger queue into active_voices_.
+    // Classic Win32 sndPlaySoundA(..., SND_ASYNC) uses a single global wave channel, so
+    // starting a new sound effect immediately cuts off any still-playing previous SFX.
     uint32_t r = sfx_read_.load(std::memory_order_relaxed);
     uint32_t w = sfx_write_.load(std::memory_order_acquire);
     while (r != w) {
+        active_voices_.clear();
         active_voices_.push_back(ActiveVoice{sfx_ring_[r], 0});
         r = (r + 1) % kSfxQueueCap;
     }
@@ -675,14 +698,17 @@ void AudioEngine::mix_audio_frames(float* out_stereo_frames, int num_frames) {
     // Try-lock so a track change on the GUI thread NEVER stalls PipeWire's real-time audio callback
     std::unique_lock<std::mutex> lock(audio_mutex_, std::try_to_lock);
     if (lock.owns_lock()) {
-        // 1A. Stream Lossless OST Audio (FLAC / MP3) if active
-        if (ost_playing_.load(std::memory_order_acquire) && (ost_flac_ || ost_mp3_)) {
+        // 1A. Stream Lossless OST Audio (FLAC / WAV / MP3) if active
+        if (ost_playing_.load(std::memory_order_acquire) && (ost_flac_ || ost_wav_ || ost_mp3_)) {
             auto* flac = static_cast<drflac*>(ost_flac_);
+            auto* wav = static_cast<drwav*>(ost_wav_);
             auto* mp3 = static_cast<drmp3*>(ost_mp3_);
             uint64_t frames_read = 0;
             if (ost_channels_ == 2) {
                 if (flac) {
                     frames_read = drflac_read_pcm_frames_f32(flac, static_cast<drflac_uint64>(num_frames), out_stereo_frames);
+                } else if (wav) {
+                    frames_read = drwav_read_pcm_frames_f32(wav, static_cast<drwav_uint64>(num_frames), out_stereo_frames);
                 } else if (mp3) {
                     frames_read = drmp3_read_pcm_frames_f32(mp3, static_cast<drmp3_uint64>(num_frames), out_stereo_frames);
                 }
@@ -691,6 +717,8 @@ void AudioEngine::mix_audio_frames(float* out_stereo_frames, int num_frames) {
                 int chunk_lim = std::min(num_frames, 2048);
                 if (flac) {
                     frames_read = drflac_read_pcm_frames_f32(flac, static_cast<drflac_uint64>(chunk_lim), mono_stack);
+                } else if (wav) {
+                    frames_read = drwav_read_pcm_frames_f32(wav, static_cast<drwav_uint64>(chunk_lim), mono_stack);
                 } else if (mp3) {
                     frames_read = drmp3_read_pcm_frames_f32(mp3, static_cast<drmp3_uint64>(chunk_lim), mono_stack);
                 }

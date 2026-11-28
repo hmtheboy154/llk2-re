@@ -116,7 +116,7 @@ void TableDialog::refresh_rows() {
         const auto& e = table_.entry(i);
         name_labels_[i]->setText(QString::fromStdString(e.name));
         int iscore = static_cast<int>(std::lround(e.score));
-        score_labels_[i]->setText(QString::number(iscore));
+        score_labels_[i]->setText(iscore > 0 ? QString::number(iscore) : QString());
     }
 }
 

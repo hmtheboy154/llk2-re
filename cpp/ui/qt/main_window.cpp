@@ -451,6 +451,7 @@ void MainWindow::build_menus() {
 
     // 1. 遊戲(&G)
     act_new_game_ = menu_game_->addAction("");
+    act_new_game_->setShortcut(QKeySequence(Qt::Key_F2));
     act_endless_game_ = menu_game_->addAction("");
     act_give_up_ = menu_game_->addAction("");
     menu_game_->addSeparator();

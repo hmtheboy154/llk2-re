@@ -112,8 +112,9 @@ private:
     std::atomic<bool> embedded_playing_{false};
     std::atomic<bool> embedded_finished_{false};
 
-    // Streaming OST Audio (FLAC / MP3) state
+    // Streaming OST Audio (FLAC / WAV / MP3) state
     void* ost_flac_ = nullptr; // drflac*
+    void* ost_wav_ = nullptr;  // drwav*
     void* ost_mp3_ = nullptr;  // drmp3*
     uint32_t ost_channels_ = 2;
     std::atomic<bool> ost_playing_{false};

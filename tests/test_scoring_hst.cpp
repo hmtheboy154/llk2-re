@@ -220,12 +220,16 @@ static void test_gamestate_progression() {
 
     // Match (10,1) and (10,2), then rapid-click untouched tile (4,1) during 200ms flash ->
     // since (4,1) did NOT move during ShiftUp, it SHOULD select immediately!
+    // Also verify sub-tick elapsed ms before rapid-click fast-forward are preserved in last_tick_ms()!
+    gs.tick(2480);
+    float tick_before = gs.last_tick_ms();
     gs.on_mouse_down(1, 21.0f + 10 * 40 + 10, 6.0f + 1 * 50 + 10, 2500);
     gs.on_mouse_down(1, 21.0f + 10 * 40 + 10, 6.0f + 2 * 50 + 10, 2510);
     assert(gs.animating_link());
     gs.on_mouse_down(1, 21.0f + 4 * 40 + 10, 6.0f + 1 * 50 + 10, 2550);
     assert(!gs.animating_link());
     assert(gs.sel1_c() == 4 && gs.sel1_r() == 1);
+    assert(gs.last_tick_ms() == tick_before + 70.0f);
 }
 
 static void clear_current_stage(GameState& gs, uint64_t& t_ms) {

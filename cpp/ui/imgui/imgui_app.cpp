@@ -1295,7 +1295,11 @@ void ImGuiApp::draw_records_modal() {
 
                 ImGui::TableSetColumnIndex(2);
                 int iscore = static_cast<int>(std::lround(e.score));
-                ImGui::Text("%d", iscore);
+                if (iscore > 0) {
+                    ImGui::Text("%d", iscore);
+                } else {
+                    ImGui::TextUnformatted("");
+                }
 
                 if (highlight) {
                     ImGui::PopStyleColor();
