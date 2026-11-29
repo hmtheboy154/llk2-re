@@ -13,6 +13,31 @@
 
 namespace llk2::media {
 
+#if defined(__EMSCRIPTEN__)
+
+NativeMidiPlayer::NativeMidiPlayer() = default;
+NativeMidiPlayer::~NativeMidiPlayer() = default;
+
+bool NativeMidiPlayer::init(std::string* err_out) {
+    if (err_out) *err_out = "Native OS MIDI backend is not available in WebAssembly";
+    available_ = false;
+    return false;
+}
+
+void NativeMidiPlayer::shutdown() {
+    available_ = false;
+    playing_.store(false);
+    finished_.store(false);
+}
+
+bool NativeMidiPlayer::play_file(const std::filesystem::path&) { return false; }
+void NativeMidiPlayer::stop() { playing_.store(false); }
+void NativeMidiPlayer::send_all_notes_off() {}
+void NativeMidiPlayer::dispatch_event(const tml_message*) {}
+void NativeMidiPlayer::worker_loop() {}
+
+#else
+
 NativeMidiPlayer::NativeMidiPlayer() = default;
 
 NativeMidiPlayer::~NativeMidiPlayer() {
@@ -328,5 +353,7 @@ void NativeMidiPlayer::worker_loop() {
         }
     }
 }
+
+#endif // !defined(__EMSCRIPTEN__)
 
 } // namespace llk2::media

@@ -1,12 +1,14 @@
 #pragma once
 
 #include <atomic>
-#include <condition_variable>
 #include <cstdint>
 #include <filesystem>
-#include <mutex>
 #include <string>
+#if !defined(__EMSCRIPTEN__)
+#include <condition_variable>
+#include <mutex>
 #include <thread>
+#endif
 
 struct tml_message;
 
@@ -53,9 +55,11 @@ private:
     std::atomic<bool> playing_{false};
     std::atomic<bool> finished_{false};
 
+#if !defined(__EMSCRIPTEN__)
     mutable std::mutex mutex_;
     std::condition_variable cv_;
     std::thread worker_;
+#endif
     tml_message* midi_head_ = nullptr;
     tml_message* midi_cursor_ = nullptr;
 };

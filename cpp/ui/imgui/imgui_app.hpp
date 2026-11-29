@@ -37,8 +37,17 @@ public:
     // Runs the interactive event loop until the user closes the window.
     int run();
 
+    // Polls SDL events and renders a single frame (used by Emscripten main loop).
+    bool step_frame();
+
     // Steps a single tick + UI frame + render (used by run() and --smoke-test).
     void render_frame();
+
+    // Runtime hot-reload helpers (used by WebAssembly host shell).
+    bool reload_soundfont(const std::string& path);
+    bool reload_assets_and_audio(std::string* err_out = nullptr);
+    void enqueue_file_choice(int action_id, const std::string& path);
+    void resize_canvas(int w, int h);
 
     // Optional PNG screenshot dump of the current framebuffer (for automated visual checks).
     bool save_screenshot(const std::filesystem::path& png_path);

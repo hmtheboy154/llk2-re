@@ -35,6 +35,7 @@
   "menu.settings.midi_ost": "原声带无损音频 (OST FLAC/MP3)",
   "menu.settings.midi_native": "系统原生 MIDI 设备",
   "menu.settings.midi_embedded": "内置 SoundFont 合成器",
+  "menu.settings.download_soundfont": "下载 GeneralUser-GS.sf2 (31 MB)...",
   "menu.settings.select_soundfont": "选择自定义 SoundFont (.sf2)...",
 
   "menu.settings.scale": "画面缩放",

@@ -35,6 +35,7 @@
   "menu.settings.midi_ost": "Nhạc OST gốc (FLAC/MP3)",
   "menu.settings.midi_native": "Thiết bị MIDI hệ thống",
   "menu.settings.midi_embedded": "Bộ tổng hợp SoundFont tích hợp",
+  "menu.settings.download_soundfont": "Tải GeneralUser-GS.sf2 (31 MB)...",
   "menu.settings.select_soundfont": "Chọn SoundFont tùy chỉnh (.sf2)...",
 
   "menu.settings.scale": "Tỷ lệ hiển thị",

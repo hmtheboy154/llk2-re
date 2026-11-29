@@ -11,23 +11,32 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # ── Build Options ────────────────────────────────────────────────────────────
-set(LLK2_SDL_VERSION "AUTO" CACHE STRING "SDL version to use: AUTO, 3, or 2")
-set_property(CACHE LLK2_SDL_VERSION PROPERTY STRINGS "AUTO" "3" "2")
+if(EMSCRIPTEN)
+    set(LLK2_SDL_VERSION "3" CACHE STRING "SDL version to use: AUTO, 3, or 2")
+    option(LLK2_UI_QT          "Build Qt 6 native desktop executable (llk2-qt)"      OFF)
+    option(LLK2_UI_IMGUI       "Build Dear ImGui executable (llk2-imgui)"            ON)
+    option(LLK2_UI_BUI         "Build BUI native Blender-UI executable (llk2-bui)"   OFF)
+    option(LLK2_LAUNCHER       "Build standalone Qt 6 launcher (llk2-launcher)"      OFF)
+    option(LLK2_BUILD_TESTS    "Build CTest unit test suite"                         OFF)
+else()
+    set(LLK2_SDL_VERSION "AUTO" CACHE STRING "SDL version to use: AUTO, 3, or 2")
+    set_property(CACHE LLK2_SDL_VERSION PROPERTY STRINGS "AUTO" "3" "2")
 
-set(_LLK2_IMGUI_DEFAULT OFF)
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/subprojects/imgui/imgui.h")
-    set(_LLK2_IMGUI_DEFAULT ON)
-endif()
-set(_LLK2_BUI_DEFAULT OFF)
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/subprojects/BUI/CMakeLists.txt")
-    set(_LLK2_BUI_DEFAULT ON)
-endif()
+    set(_LLK2_IMGUI_DEFAULT OFF)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/subprojects/imgui/imgui.h")
+        set(_LLK2_IMGUI_DEFAULT ON)
+    endif()
+    set(_LLK2_BUI_DEFAULT OFF)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/subprojects/BUI/CMakeLists.txt")
+        set(_LLK2_BUI_DEFAULT ON)
+    endif()
 
-option(LLK2_UI_QT          "Build Qt 6 native desktop executable (llk2-qt)"      ON)
-option(LLK2_UI_IMGUI       "Build Dear ImGui executable (llk2-imgui)"            ${_LLK2_IMGUI_DEFAULT})
-option(LLK2_UI_BUI         "Build BUI native Blender-UI executable (llk2-bui)"   ${_LLK2_BUI_DEFAULT})
-option(LLK2_LAUNCHER       "Build standalone Qt 6 launcher (llk2-launcher)"      ON)
-option(LLK2_BUILD_TESTS    "Build CTest unit test suite"                         ON)
+    option(LLK2_UI_QT          "Build Qt 6 native desktop executable (llk2-qt)"      ON)
+    option(LLK2_UI_IMGUI       "Build Dear ImGui executable (llk2-imgui)"            ${_LLK2_IMGUI_DEFAULT})
+    option(LLK2_UI_BUI         "Build BUI native Blender-UI executable (llk2-bui)"   ${_LLK2_BUI_DEFAULT})
+    option(LLK2_LAUNCHER       "Build standalone Qt 6 launcher (llk2-launcher)"      ON)
+    option(LLK2_BUILD_TESTS    "Build CTest unit test suite"                         ON)
+endif()
 
 # Optional system Fontconfig (used on Linux by llk2-imgui / llk2-bui for CJK font lookup)
 set(LLK2_HAVE_FONTCONFIG FALSE)
@@ -88,7 +97,13 @@ endif()
 set(LLK2_FOUND_SDL3 FALSE)
 set(LLK2_FOUND_SDL2 FALSE)
 
-if(LLK2_SDL_VERSION STREQUAL "3")
+if(EMSCRIPTEN)
+    if(LLK2_SDL_VERSION STREQUAL "2")
+        set(LLK2_FOUND_SDL2 TRUE)
+    else()
+        set(LLK2_FOUND_SDL3 TRUE)
+    endif()
+elseif(LLK2_SDL_VERSION STREQUAL "3")
     find_package(SDL3 REQUIRED)
     set(LLK2_FOUND_SDL3 TRUE)
 elseif(LLK2_SDL_VERSION STREQUAL "2")
@@ -120,7 +135,7 @@ target_include_directories(llk2_media PUBLIC
 )
 
 set(LLK2_BUNDLED_SF2 "${CMAKE_CURRENT_SOURCE_DIR}/subprojects/GeneralUser-GS/GeneralUser-GS.sf2")
-if(EXISTS "${LLK2_BUNDLED_SF2}")
+if(NOT EMSCRIPTEN AND EXISTS "${LLK2_BUNDLED_SF2}")
     target_compile_definitions(llk2_media PRIVATE
         LLK2_BUNDLED_SOUNDFONT="${LLK2_BUNDLED_SF2}"
     )
@@ -128,7 +143,19 @@ endif()
 
 target_link_libraries(llk2_media PUBLIC llk2_core)
 
-if(LLK2_FOUND_SDL3)
+if(EMSCRIPTEN)
+    if(LLK2_FOUND_SDL3)
+        message(STATUS "LLK2: Using Emscripten SDL3 port")
+        target_compile_definitions(llk2_media PUBLIC LLK2_USE_SDL3=1)
+        target_compile_options(llk2_media PUBLIC -sUSE_SDL=3)
+        target_link_options(llk2_media PUBLIC -sUSE_SDL=3)
+    else()
+        message(STATUS "LLK2: Using Emscripten SDL2 port")
+        target_compile_definitions(llk2_media PUBLIC LLK2_USE_SDL2=1)
+        target_compile_options(llk2_media PUBLIC -sUSE_SDL=2)
+        target_link_options(llk2_media PUBLIC -sUSE_SDL=2)
+    endif()
+elseif(LLK2_FOUND_SDL3)
     message(STATUS "LLK2: Using SDL3 backend")
     target_compile_definitions(llk2_media PUBLIC LLK2_USE_SDL3=1)
     target_link_libraries(llk2_media PUBLIC SDL3::SDL3)
@@ -143,8 +170,10 @@ elseif(LLK2_FOUND_SDL2)
     endif()
 endif()
 
-find_package(Threads REQUIRED)
-target_link_libraries(llk2_media PUBLIC Threads::Threads)
+if(NOT EMSCRIPTEN)
+    find_package(Threads REQUIRED)
+    target_link_libraries(llk2_media PUBLIC Threads::Threads)
+endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(ALSA QUIET)
@@ -229,12 +258,20 @@ if(LLK2_UI_IMGUI)
         )
     endif()
 
-    find_package(Freetype QUIET)
-    if(Freetype_FOUND)
-        message(STATUS "LLK2: Enabling FreeType font rasterizer for llk2-imgui (crisp CJK OTF/TTC)")
+    if(EMSCRIPTEN)
+        message(STATUS "LLK2: Enabling Emscripten FreeType port for llk2-imgui (crisp CJK/VI Web fonts)")
         list(APPEND LLK2_IMGUI_SRCS
             ${LLK2_IMGUI_DIR}/misc/freetype/imgui_freetype.cpp
         )
+        set(LLK2_USE_EM_FREETYPE TRUE)
+    else()
+        find_package(Freetype QUIET)
+        if(Freetype_FOUND)
+            message(STATUS "LLK2: Enabling FreeType font rasterizer for llk2-imgui (crisp CJK OTF/TTC)")
+            list(APPEND LLK2_IMGUI_SRCS
+                ${LLK2_IMGUI_DIR}/misc/freetype/imgui_freetype.cpp
+            )
+        endif()
     endif()
 
     add_library(llk2_imgui_lib STATIC ${LLK2_IMGUI_SRCS})
@@ -243,7 +280,11 @@ if(LLK2_UI_IMGUI)
         ${LLK2_IMGUI_DIR}/backends
     )
     target_link_libraries(llk2_imgui_lib PUBLIC llk2_media)
-    if(Freetype_FOUND)
+    if(LLK2_USE_EM_FREETYPE)
+        target_compile_definitions(llk2_imgui_lib PUBLIC IMGUI_ENABLE_FREETYPE)
+        target_compile_options(llk2_imgui_lib PUBLIC -sUSE_FREETYPE=1)
+        target_link_options(llk2_imgui_lib PUBLIC -sUSE_FREETYPE=1)
+    elseif(Freetype_FOUND)
         target_compile_definitions(llk2_imgui_lib PUBLIC IMGUI_ENABLE_FREETYPE)
         target_link_libraries(llk2_imgui_lib PUBLIC Freetype::Freetype)
     endif()
@@ -271,11 +312,61 @@ if(LLK2_UI_IMGUI)
 
     if(MSVC)
         target_compile_options(llk2-imgui PRIVATE /W4 /utf-8)
+    elseif(EMSCRIPTEN)
+        target_compile_options(llk2-imgui PRIVATE -Wall -Wextra -Wpedantic -Wno-dollar-in-identifier-extension)
     else()
         target_compile_options(llk2-imgui PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
-    llk2_copy_bundled_soundfont(llk2-imgui)
+    if(EMSCRIPTEN)
+        set(LLK2_WASM_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/web")
+        file(MAKE_DIRECTORY "${LLK2_WASM_OUT_DIR}")
+        set_target_properties(llk2-imgui PROPERTIES
+            SUFFIX ".js"
+            RUNTIME_OUTPUT_DIRECTORY "${LLK2_WASM_OUT_DIR}"
+        )
+        set(LLK2_WASM_LINK_OPTS
+            -sMODULARIZE=1
+            -sEXPORT_NAME=createLLK2Module
+            -sALLOW_MEMORY_GROWTH=1
+            -sINITIAL_MEMORY=67108864
+            -sMAXIMUM_MEMORY=536870912
+            -sNO_EXIT_RUNTIME=1
+            -sINVOKE_RUN=0
+            -sFORCE_FILESYSTEM=1
+            -lidbfs.js
+            "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS','IDBFS','UTF8ToString','stringToUTF8','lengthBytesUTF8']"
+            -sSTACK_SIZE=2097152
+        )
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/web/fonts")
+            list(APPEND LLK2_WASM_LINK_OPTS
+                "--preload-file" "${CMAKE_CURRENT_SOURCE_DIR}/web/fonts@/fonts"
+            )
+        endif()
+        target_link_options(llk2-imgui PRIVATE ${LLK2_WASM_LINK_OPTS})
+
+        # Copy standalone web shell files into build output directory
+        foreach(_wfile index.html style.css extractor.js player.js)
+            if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/web/${_wfile}")
+                add_custom_command(TARGET llk2-imgui POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "${CMAKE_CURRENT_SOURCE_DIR}/web/${_wfile}"
+                        "${LLK2_WASM_OUT_DIR}/${_wfile}"
+                    COMMENT "Copying web/${_wfile} to ${LLK2_WASM_OUT_DIR}"
+                )
+            endif()
+        endforeach()
+        if(EXISTS "${LLK2_BUNDLED_SF2}")
+            add_custom_command(TARGET llk2-imgui POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E create_symlink
+                    "${LLK2_BUNDLED_SF2}"
+                    "${LLK2_WASM_OUT_DIR}/GeneralUser-GS.sf2"
+                COMMENT "Linking GeneralUser-GS.sf2 for local on-demand streaming tests"
+            )
+        endif()
+    else()
+        llk2_copy_bundled_soundfont(llk2-imgui)
+    endif()
 endif()
 
 # ── Phase 4b: BUI Native Blender-UI Frontend (llk2-bui) ──────────────────────

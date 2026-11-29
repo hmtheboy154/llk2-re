@@ -1,0 +1,6 @@
+Web font subsets bundled for llk2-imgui WebAssembly UI rendering:
+- latin_vi.ttf: Subset of Noto Sans Regular (Copyright Google LLC, SIL Open Font License 1.1)
+- cjk_subset.otf: Subset of Source Han Sans Regular (Copyright Adobe, SIL Open Font License 1.1)
+
+Both fonts are licensed under the SIL Open Font License, Version 1.1 (OFL-1.1):
+https://openfontlicense.org/

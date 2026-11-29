@@ -14,6 +14,10 @@
 #include "misc/freetype/imgui_freetype.h"
 #endif
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/emscripten.h>
+#endif
+
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
@@ -82,9 +86,13 @@ bool ImGuiApp::init(bool headless_mode, std::string* err_out) {
 
 #if defined(LLK2_USE_SDL3)
     SDL_WindowFlags win_flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#if defined(__EMSCRIPTEN__)
+    win_flags |= SDL_WINDOW_RESIZABLE;
+#else
     if (config_.scale_mode == core::WindowScaleMode::FreeAspect) {
         win_flags |= SDL_WINDOW_RESIZABLE;
     }
+#endif
     if (headless_mode_) {
         win_flags |= SDL_WINDOW_HIDDEN;
     }
@@ -108,9 +116,11 @@ bool ImGuiApp::init(bool headless_mode, std::string* err_out) {
         shutdown();
         return false;
     }
+#if !defined(__EMSCRIPTEN__)
     if (!headless_mode_) {
         SDL_SetRenderVSync(sdl_renderer_, 1);
     }
+#endif
 #else
     Uint32 win_flags = SDL_WINDOW_ALLOW_HIGHDPI;
     if (config_.scale_mode == core::WindowScaleMode::FreeAspect) {
@@ -254,6 +264,32 @@ void ImGuiApp::setup_fonts() {
     io.Fonts->FontLoaderFlags = ImGuiFreeTypeLoaderFlags_LightHinting;
 #endif
 
+#if defined(__EMSCRIPTEN__)
+    ImFont* loaded = nullptr;
+    if (std::filesystem::exists("/fonts/latin_vi.ttf")) {
+        ImFontConfig cfg;
+        cfg.OversampleH = 2;
+        cfg.OversampleV = 1;
+        cfg.PixelSnapH = true;
+        loaded = io.Fonts->AddFontFromFileTTF("/fonts/latin_vi.ttf", 16.0f, &cfg);
+    }
+    if (std::filesystem::exists("/fonts/cjk_subset.otf")) {
+        ImFontConfig cfg;
+        cfg.OversampleH = 2;
+        cfg.OversampleV = 1;
+        cfg.PixelSnapH = true;
+        cfg.MergeMode = (loaded != nullptr);
+        ImFont* cjk_font = io.Fonts->AddFontFromFileTTF("/fonts/cjk_subset.otf", 16.0f, &cfg);
+        if (!loaded && cjk_font) {
+            loaded = cjk_font;
+        }
+    }
+    if (loaded) {
+        io.FontDefault = loaded;
+        return;
+    }
+    io.Fonts->AddFontDefault();
+#else
     // Load a full Latin + Vietnamese base font first, then merge a CJK font via MergeMode
     // so English, Vietnamese (full diacritics), Traditional Chinese, and Simplified Chinese
     // all render simultaneously with zero missing glyphs.
@@ -289,6 +325,7 @@ void ImGuiApp::setup_fonts() {
     }
 
     io.Fonts->AddFontDefault();
+#endif
 }
 
 bool ImGuiApp::create_textures(std::string* err_out) {
@@ -380,6 +417,22 @@ void ImGuiApp::update_texture_filter() {
 void ImGuiApp::apply_window_scale() {
     if (!window_) return;
     int mh = static_cast<int>(std::lround(menu_bar_h_));
+#if defined(__EMSCRIPTEN__)
+    bool is_free = (config_.scale_mode == core::WindowScaleMode::FreeAspect);
+    float factor = is_free ? 1.0f : config_.scale_factor();
+    int target_w = static_cast<int>(std::lround(core::GameState::kCanvasWidth * factor));
+    int target_h = static_cast<int>(std::lround(core::GameState::kCanvasHeight * factor)) + mh;
+    if (!config_.borderless_fullscreen && !is_free) {
+        SDL_SetWindowSize(window_, target_w, target_h);
+    }
+    EM_ASM({
+        if (window.llk2OnWindowScale) {
+            window.llk2OnWindowScale($0, $1, $2, $3);
+        }
+    }, target_w, target_h, is_free ? 1 : 0, config_.borderless_fullscreen ? 1 : 0);
+    update_texture_filter();
+    return;
+#else
     if (config_.borderless_fullscreen) {
         if (!headless_mode_) {
             SDL_SetWindowResizable(window_, true);
@@ -416,12 +469,60 @@ void ImGuiApp::apply_window_scale() {
         SDL_SetWindowSize(window_, target_w, target_h);
     }
     update_texture_filter();
+#endif
 }
 
 void ImGuiApp::save_config_and_scores() {
     config_.save(work_dir_ / "config.json");
     scores_.save_json(work_dir_ / "scores.json");
     scores_.save_legacy_hst(work_dir_ / "d4s.hst");
+#if defined(__EMSCRIPTEN__)
+    EM_ASM({
+        if (window.llk2OnDataSaved) {
+            window.llk2OnDataSaved();
+        }
+    });
+#endif
+}
+
+bool ImGuiApp::reload_soundfont(const std::string& path) {
+    if (!audio_.load_soundfont(path)) {
+        return false;
+    }
+    config_.soundfont_path = path;
+    set_midi_backend(core::MidiBackend::EmbeddedSoundFont);
+    return true;
+}
+
+bool ImGuiApp::reload_assets_and_audio(std::string* err_out) {
+    std::string err;
+    if (!assets_.auto_load(work_dir_, &err)) {
+        if (err_out) *err_out = err;
+        return false;
+    }
+    audio_.shutdown();
+    audio_.init(assets_, config_, &err);
+    destroy_textures();
+    if (!create_textures(&err)) {
+        if (err_out) *err_out = err;
+        return false;
+    }
+    renderer_.render(game_state_);
+    board_dirty_ = true;
+    upload_board_texture();
+    update_texture_filter();
+    return true;
+}
+
+void ImGuiApp::enqueue_file_choice(int action_id, const std::string& path) {
+    if (action_id < 0 || action_id > static_cast<int>(FileDialogAction::SelectSoundFont)) return;
+    std::lock_guard<std::mutex> lock(file_choice_mutex_);
+    file_choices_.push_back({static_cast<FileDialogAction>(action_id), path});
+}
+
+void ImGuiApp::resize_canvas(int w, int h) {
+    if (!window_ || w <= 0 || h <= 0) return;
+    SDL_SetWindowSize(window_, w, h);
 }
 
 std::string ImGuiApp::window_title() const {
@@ -618,9 +719,13 @@ void ImGuiApp::tick_game() {
     game_state_.tick(now);
 
     bool win_focused = false;
+#if defined(__EMSCRIPTEN__)
+    win_focused = (window_ != nullptr && !headless_mode_);
+#else
     if (window_ && !headless_mode_) {
         win_focused = (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
     }
+#endif
     const auto ga = gamepad_.poll(now, win_focused);
     if (ga.any()) {
         const bool modal_blocking = !pending_modals_.empty() || show_records_modal_ ||
@@ -728,6 +833,10 @@ void ImGuiApp::handle_sdl_event(const SDL_Event& ev, bool& want_quit) {
             break;
 
         case SDL_EVENT_KEY_DOWN: {
+#if defined(__EMSCRIPTEN__)
+            audio_.resume_device();
+            EM_ASM({ if (window.llk2UnlockAudio) window.llk2UnlockAudio(); });
+#endif
             bool handled_global = false;
             if (!ev.key.repeat) {
                 if (ev.key.key == SDLK_F12) {
@@ -781,6 +890,10 @@ void ImGuiApp::handle_sdl_event(const SDL_Event& ev, bool& want_quit) {
             break;
 
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
+#if defined(__EMSCRIPTEN__)
+            audio_.resume_device();
+            EM_ASM({ if (window.llk2UnlockAudio) window.llk2UnlockAudio(); });
+#endif
             if (!modal_blocking && !io.WantCaptureMouse) {
                 float lx = -1.0f, ly = -1.0f;
                 if (map_window_to_logical(ev.button.x, ev.button.y, lx, ly)) {
@@ -908,7 +1021,24 @@ void SDLCALL ImGuiApp::on_sdl3_file_dialog(void* userdata, const char* const* fi
 #endif
 
 void ImGuiApp::request_file_dialog(FileDialogAction action) {
-#if defined(LLK2_USE_SDL3)
+#if defined(__EMSCRIPTEN__)
+    if (action == FileDialogAction::ExportHst) {
+        auto hst_path = work_dir_ / "d4s.hst";
+        scores_.save_legacy_hst(hst_path);
+        EM_ASM({
+            if (window.llk2ExportHst) {
+                window.llk2ExportHst(UTF8ToString($0));
+            }
+        }, hst_path.string().c_str());
+        return;
+    }
+    EM_ASM({
+        if (window.llk2OpenFileDialog) {
+            window.llk2OpenFileDialog($0);
+        }
+    }, static_cast<int>(action));
+    return;
+#elif defined(LLK2_USE_SDL3)
     if (!headless_mode_) {
         static const SDL_DialogFileFilter hst_filters[] = {
             {"Legacy High Score (d4s.hst)", "hst;HST"},
@@ -1006,10 +1136,12 @@ void ImGuiApp::draw_menu_bar() {
         if (ImGui::MenuItem((tr_clean(i18n_, "menu.game.record") + "###act_record").c_str())) {
             open_records_modal(-1);
         }
+#if !defined(__EMSCRIPTEN__)
         ImGui::Separator();
         if (ImGui::MenuItem((tr_clean(i18n_, "menu.game.exit") + "###act_exit").c_str())) {
             request_quit_ = true;
         }
+#endif
         ImGui::EndMenu();
     }
 
@@ -1070,13 +1202,26 @@ void ImGuiApp::draw_menu_bar() {
             if (ImGui::MenuItem((i18n_.tr("menu.settings.midi_ost") + "###dev_ost").c_str(), nullptr, is_ost, has_ost)) {
                 set_midi_backend(core::MidiBackend::OstAudio);
             }
+#if !defined(__EMSCRIPTEN__)
             if (ImGui::MenuItem((i18n_.tr("menu.settings.midi_native") + "###dev_native").c_str(), nullptr, is_native)) {
                 set_midi_backend(core::MidiBackend::NativeOS);
             }
+#endif
             if (ImGui::MenuItem((i18n_.tr("menu.settings.midi_embedded") + "###dev_embedded").c_str(), nullptr, is_embedded)) {
                 set_midi_backend(core::MidiBackend::EmbeddedSoundFont);
             }
             ImGui::Separator();
+#if defined(__EMSCRIPTEN__)
+            if (audio_.active_soundfont_name() == "Builtin-GM-Fallback.sf2") {
+                if (ImGui::MenuItem((i18n_.tr("menu.settings.download_soundfont") + "###act_dl_sf2").c_str())) {
+                    EM_ASM({
+                        if (window.llk2RequestDownloadSoundFont) {
+                            window.llk2RequestDownloadSoundFont();
+                        }
+                    });
+                }
+            }
+#endif
             if (ImGui::MenuItem((i18n_.tr("menu.settings.select_soundfont") + "###act_sf2").c_str())) {
                 request_file_dialog(FileDialogAction::SelectSoundFont);
             }
@@ -1882,6 +2027,21 @@ bool ImGuiApp::save_screenshot(const std::filesystem::path& png_path) {
     }
     return stbi_write_png(png_path.string().c_str(), w, h, 4, pixels.data(), w * 4) != 0;
 #endif
+}
+
+bool ImGuiApp::step_frame() {
+    if (!initialized_) return false;
+    bool want_quit = false;
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+        handle_sdl_event(ev, want_quit);
+    }
+    if (want_quit || request_quit_) {
+        save_config_and_scores();
+        return false;
+    }
+    render_frame();
+    return true;
 }
 
 int ImGuiApp::run() {

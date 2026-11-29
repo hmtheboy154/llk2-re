@@ -45,6 +45,12 @@ public:
     // Load a specific .sf2 SoundFont file into the embedded synth
     bool load_soundfont(const std::filesystem::path& sf2_path);
 
+    // Refresh OST track paths after runtime asset/OST import
+    void refresh_ost_tracks(const AssetManager& assets, const core::Config& cfg);
+
+    // Ensure SDL audio playback device is resumed (used on Web Audio user gesture unlock)
+    void resume_device();
+
     // Locate bundled or explicitly configured .sf2 SoundFont (never scans user home or external configs)
     static std::filesystem::path discover_soundfont_path(const std::string& configured_path = "");
 

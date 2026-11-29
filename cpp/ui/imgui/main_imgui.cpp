@@ -10,7 +10,183 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <string>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/emscripten.h>
+
+namespace {
+
+struct WasmSession {
+    llk2::core::AppPaths paths;
+    llk2::core::Config config;
+    llk2::core::I18n i18n;
+    llk2::core::HighScoreTable scores;
+    llk2::media::AssetManager assets;
+    llk2::media::AudioEngine audio;
+    std::unique_ptr<llk2::ui::imgui::ImGuiApp> app;
+    bool loop_registered = false;
+};
+
+std::unique_ptr<WasmSession> g_wasm;
+std::string g_wasm_last_error;
+
+void wasm_main_loop(void* arg) {
+    auto* sess = static_cast<WasmSession*>(arg);
+    if (!sess || !sess->app) return;
+    sess->app->step_frame();
+}
+
+} // namespace
+
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE
+const char* llk2_wasm_last_error() {
+    return g_wasm_last_error.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE
+int llk2_wasm_start(const char* data_dir_cstr, const char* forced_lang_cstr) {
+    g_wasm_last_error.clear();
+    if (g_wasm && g_wasm->app) {
+        return 0;
+    }
+
+    auto sess = std::make_unique<WasmSession>();
+    std::filesystem::path custom_data_dir = (data_dir_cstr && *data_dir_cstr)
+                                                ? std::filesystem::path(data_dir_cstr)
+                                                : std::filesystem::path("/llk2-data");
+    sess->paths = llk2::core::AppPaths::resolve("llk2-imgui", custom_data_dir);
+    sess->paths.ensure_data_dir();
+
+    sess->config.load(sess->paths.config_file());
+    if (std::filesystem::exists(sess->paths.locales_dir())) {
+        sess->i18n.load_locales_dir(sess->paths.locales_dir());
+    }
+    // Apply browser-detected language only when no language is saved in config.json yet,
+    // or when explicitly forced via a "!" prefix (e.g. URL ?lang=zh-TW -> "!zh-TW").
+    if (forced_lang_cstr && *forced_lang_cstr) {
+        std::string fl(forced_lang_cstr);
+        if (fl[0] == '!') {
+            sess->config.language = fl.substr(1);
+        } else if (sess->config.language.empty()) {
+            sess->config.language = fl;
+        }
+    }
+    if (sess->config.language.empty() || !sess->i18n.set_language(sess->config.language)) {
+        sess->config.language = "en";
+        sess->i18n.set_language(sess->config.language);
+    }
+
+    if (!sess->scores.load_json(sess->paths.scores_file())) {
+        if (!sess->scores.load_legacy_hst(sess->paths.legacy_hst_file())) {
+            sess->scores.reset_empty();
+        }
+    }
+
+    std::string err;
+    if (!sess->assets.auto_load(sess->paths.data_dir, &err)) {
+        g_wasm_last_error = err;
+        std::fprintf(stderr, "[llk2-wasm] Missing assets: %s\n", err.c_str());
+        return 1;
+    }
+
+    // Never leave NativeOS selected on Web
+    if (sess->config.midi_backend == llk2::core::MidiBackend::NativeOS) {
+        sess->config.midi_backend = llk2::core::MidiBackend::EmbeddedSoundFont;
+    }
+
+    sess->audio.init(sess->assets, sess->config, &err);
+
+    sess->app = std::make_unique<llk2::ui::imgui::ImGuiApp>(
+        sess->assets, sess->audio, sess->config, sess->i18n, sess->scores, sess->paths.data_dir);
+    if (!sess->app->init(false, &err)) {
+        g_wasm_last_error = err;
+        std::fprintf(stderr, "[llk2-wasm] Failed to initialize UI: %s\n", err.c_str());
+        sess->audio.shutdown();
+        return 2;
+    }
+
+    g_wasm = std::move(sess);
+    g_wasm->loop_registered = true;
+    emscripten_set_main_loop_arg(wasm_main_loop, g_wasm.get(), 0, 0);
+    return 0;
+}
+
+EMSCRIPTEN_KEEPALIVE
+int llk2_wasm_load_soundfont(const char* sf2_path) {
+    if (!g_wasm || !g_wasm->app || !sf2_path || !*sf2_path) return 0;
+    return g_wasm->app->reload_soundfont(sf2_path) ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void llk2_wasm_notify_file_choice(int action_id, const char* path) {
+    if (!g_wasm || !g_wasm->app || !path || !*path) return;
+    g_wasm->app->enqueue_file_choice(action_id, path);
+}
+
+EMSCRIPTEN_KEEPALIVE
+int llk2_wasm_reload_assets() {
+    if (!g_wasm || !g_wasm->app) return 0;
+    std::string err;
+    if (!g_wasm->app->reload_assets_and_audio(&err)) {
+        g_wasm_last_error = err;
+        return 0;
+    }
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void llk2_wasm_set_canvas_size(int w, int h) {
+    if (!g_wasm || !g_wasm->app) return;
+    g_wasm->app->resize_canvas(w, h);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void llk2_wasm_set_language(const char* lang) {
+    if (!g_wasm || !g_wasm->app || !lang || !*lang) return;
+    g_wasm->app->set_language(lang);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void llk2_wasm_resume_audio() {
+    if (!g_wasm) return;
+    g_wasm->audio.resume_device();
+}
+
+EMSCRIPTEN_KEEPALIVE
+const char* llk2_wasm_get_soundfont_name() {
+    if (!g_wasm) return "None";
+    return g_wasm->audio.active_soundfont_name().c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE
+int llk2_wasm_has_ost() {
+    if (!g_wasm) return 0;
+    return g_wasm->audio.has_ost_available() ? 1 : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void llk2_wasm_new_game() {
+    if (!g_wasm || !g_wasm->app) return;
+    g_wasm->app->trigger_new_game();
+}
+
+EMSCRIPTEN_KEEPALIVE
+int llk2_wasm_get_tiles_left() {
+    if (!g_wasm || !g_wasm->app) return -1;
+    return g_wasm->app->game_state().board().tiles_left();
+}
+
+} // extern "C"
+
+int main() {
+    return 0;
+}
+
+#else
 
 int main(int argc, char* argv[]) {
     std::filesystem::path custom_data_dir;
@@ -219,3 +395,5 @@ int main(int argc, char* argv[]) {
     audio.shutdown();
     return rc;
 }
+
+#endif // defined(__EMSCRIPTEN__)

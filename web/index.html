@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KAWAI連連看2 — Unofficial Remastered (WebAssembly)</title>
+  <script>
+    (function(){try{var p=new URLSearchParams(location.search),t=p.get("theme")||localStorage.getItem("llk2_ur_theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);if(p.get("embed")==="1")document.documentElement.setAttribute("data-embed","1");}catch(_){}})();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="llk-app">
+    <header class="llk-topbar">
+      <div class="llk-brand">
+        <span class="llk-title">KAWAI連連看2</span>
+        <span class="llk-badge">WASM · llk2-imgui</span>
+      </div>
+      <div class="llk-toolbar">
+        <span class="llk-pill" id="sf2-pill" title="Active MIDI SoundFont">Synth: ...</span>
+        <button type="button" class="llk-btn" id="btn-assets">Assets / Mods / OST</button>
+        <button type="button" class="llk-btn" id="btn-fullscreen">Fullscreen</button>
+        <button type="button" class="llk-btn llk-btn-danger" id="btn-reset">Reset Storage</button>
+      </div>
+    </header>
+
+    <!-- Live On-Demand Download Progress Bar (triggered from Settings -> Music Playback Device) -->
+    <section class="llk-progress-panel" id="sf2-progress-panel" hidden aria-live="polite">
+      <div class="llk-progress-head">
+        <span id="sf2-progress-label">Downloading GeneralUser-GS.sf2...</span>
+        <div class="llk-progress-right">
+          <span id="sf2-progress-stats">0.0 / 30.8 MB (0%)</span>
+          <button type="button" class="llk-btn llk-btn-sm" id="btn-cancel-sf2">Cancel</button>
+        </div>
+      </div>
+      <div class="llk-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sf2-progress-track">
+        <div class="llk-progress-fill" id="sf2-progress-fill"></div>
+      </div>
+    </section>
+
+    <main class="llk-stage-wrap" id="stage-wrap">
+      <!-- Boot / Loading Overlay -->
+      <section class="llk-card" id="boot-panel">
+        <h2 id="boot-heading">Loading WebAssembly Engine...</h2>
+        <p id="boot-status">Initializing WASM runtime &amp; browser IndexedDB storage...</p>
+        <div class="llk-progress-track">
+          <div class="llk-progress-fill llk-indeterminate" id="boot-fill"></div>
+        </div>
+      </section>
+
+      <!-- First-Run / Asset Swap Setup Overlay -->
+      <section class="llk-card llk-setup-card" id="setup-panel" hidden>
+        <div class="llk-setup-header">
+          <h2 id="setup-heading">Prepare Classic Game Assets (100% Local in Browser)</h2>
+          <button type="button" class="llk-btn llk-btn-sm" id="btn-close-setup" hidden>Back to Game</button>
+        </div>
+        <p class="llk-muted" id="setup-desc">
+          No copyrighted original graphics, sound effects, or MIDI tracks are hosted on any server.
+          Drop your own copy of <code>D4s.exe (v1.02)</code>, <code>lianliankan2.ExE (v1.00-cn)</code>, a <code>.zip</code> archive,
+          a Mod Pack ZIP/folder, or OST audio files (<code>101..103.mp3/.wav/.flac</code>) below.
+          Files are unpacked locally and cached in your browser's <strong>IndexedDB</strong> — you only need to do this once!
+        </p>
+
+        <div class="llk-dropzone" id="dropzone" tabindex="0">
+          <div class="llk-drop-icon">&#128193;</div>
+          <div class="llk-drop-title" id="drop-title">Drop <code>D4s.exe</code>, <code>lianliankan2.ExE</code>, <code>.zip</code>, Mod Folder, or OST files here</div>
+          <div class="llk-drop-actions">
+            <button type="button" class="llk-btn llk-btn-primary" id="btn-pick-file">Choose EXE / ZIP / OST / SF2</button>
+            <button type="button" class="llk-btn" id="btn-pick-folder">Choose Extracted Folder</button>
+          </div>
+        </div>
+
+        <div class="llk-status-box" id="extract-status" hidden></div>
+
+        <div class="llk-hash-actions" id="hash-override-row" hidden>
+          <button type="button" class="llk-btn llk-btn-warn" id="btn-extract-anyway">Extract Unverified EXE Anyway</button>
+        </div>
+
+        <details class="llk-hashes">
+          <summary id="hashes-summary">Verified Original SHA-256 Hashes</summary>
+          <ul>
+            <li><strong>v1.02</strong> (<code>D4s.exe</code>): <code>72c8a9882badac35faf618e40b751d4c11d1f1cdf935fb94043c41afdba64c7a</code></li>
+            <li><strong>v1.00-cn</strong> (<code>lianliankan2.ExE</code>): <code>d5306b7fdc3125259d49cee9054eaffebf67237f9240da82b244b932af7c919b</code></li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- Live SDL3 / Dear ImGui WebGL Canvas -->
+      <div class="llk-canvas-shell" id="canvas-shell" hidden>
+        <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+      </div>
+    </main>
+
+    <footer class="llk-footer">
+      <span id="footer-controls">Controls: Mouse (Left select / Right cancel) &middot; Keyboard (Arrows / WASD / Enter / Tab / F2 / F11 / F12) &middot; Web Gamepads</span>
+      <span id="storage-status">IndexedDB ready</span>
+    </footer>
+  </div>
+
+  <!-- Hidden Browser File Inputs -->
+  <input type="file" id="input-any-file" multiple accept=".exe,.ExE,.EXE,.zip,.ZIP,.mp3,.wav,.flac,.sf2,.sf3" hidden>
+  <input type="file" id="input-folder" webkitdirectory directory multiple hidden>
+  <input type="file" id="input-dialog-hst" accept=".hst,.HST" hidden>
+  <input type="file" id="input-dialog-sf2" accept=".sf2,.sf3,.SF2,.SF3" hidden>
+
+  <!-- Toast Notification -->
+  <div class="llk-toast" id="llk-toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="extractor.js"></script>
+  <script src="llk2-imgui.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

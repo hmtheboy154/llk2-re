@@ -98,7 +98,9 @@ void push_unique_dir(std::vector<std::filesystem::path>& out, const std::filesys
 } // namespace
 
 std::filesystem::path AppPaths::default_user_data_dir() {
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+    return std::filesystem::path("/llk2-data");
+#elif defined(_WIN32)
     std::string appdata = get_env_str("APPDATA");
     if (!appdata.empty()) {
         return std::filesystem::path(appdata) / "llk2";
@@ -132,7 +134,11 @@ std::filesystem::path AppPaths::default_user_data_dir() {
 
 std::filesystem::path AppPaths::executable_dir(const char* argv0) {
     std::error_code ec;
-#if defined(_WIN32)
+#if defined(__EMSCRIPTEN__)
+    (void)argv0;
+    (void)ec;
+    return std::filesystem::path("/");
+#elif defined(_WIN32)
     std::wstring buf(MAX_PATH, L'\0');
     DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
     while (len == buf.size() && buf.size() < 32768) {
@@ -191,6 +197,13 @@ bool AppPaths::is_dir_writable(const std::filesystem::path& dir) {
 
 std::vector<std::filesystem::path> AppPaths::bundled_resource_dirs(const std::filesystem::path& exe_dir_hint) {
     std::vector<std::filesystem::path> dirs;
+#if defined(__EMSCRIPTEN__)
+    (void)exe_dir_hint;
+    push_unique_dir(dirs, "/");
+    push_unique_dir(dirs, "/fonts");
+    push_unique_dir(dirs, "/llk2-data");
+    return dirs;
+#else
     std::filesystem::path ed = exe_dir_hint.empty() ? executable_dir() : exe_dir_hint;
     push_unique_dir(dirs, ed);
     if (ed.has_parent_path()) {
@@ -216,6 +229,7 @@ std::vector<std::filesystem::path> AppPaths::bundled_resource_dirs(const std::fi
 #endif
 
     return dirs;
+#endif
 }
 
 AppPaths AppPaths::resolve(const char* argv0, const std::filesystem::path& cli_data_dir) {

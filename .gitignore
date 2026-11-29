@@ -5,6 +5,7 @@ portable.txt
 
 # CMake & C++ build directories / artifacts
 build/
+build-*/
 cmake-build-*/
 *.o
 *.obj

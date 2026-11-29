@@ -35,6 +35,7 @@
   "menu.settings.midi_ost": "Lossless OST Audio (FLAC/MP3)",
   "menu.settings.midi_native": "Native OS MIDI Device",
   "menu.settings.midi_embedded": "Embedded SoundFont Synth",
+  "menu.settings.download_soundfont": "Download GeneralUser-GS.sf2 (31 MB)...",
   "menu.settings.select_soundfont": "Select Custom SoundFont (.sf2)...",
 
   "menu.settings.scale": "Window Scale",
