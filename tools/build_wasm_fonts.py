@@ -50,7 +50,7 @@ def collect_locale_codepoints() -> set[int]:
                     cps.add(ord(ch))
     # Extra UI labels used in ImGui / WASM menus
     for extra in (
-        "KAWAI連連看2 — Unofficial Remastered",
+        "KAWAI連連看2 — Unofficial Remaster",
         "KAWAI连连看2 — 非官方重制版",
         "繁體中文 (zh-TW) 简体中文 (zh-CN) English Tiếng Việt",
         "GeneralUser-GS.sf2 Builtin-GM-Fallback.sf2",
