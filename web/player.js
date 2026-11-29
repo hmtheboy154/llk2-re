@@ -843,8 +843,13 @@
     detectInitialLangArg();
     try {
       bootStatus.textContent = (UI_I18N[currentUiLang] || UI_I18N.en).bootStatus;
+      var buildTag = window.LLK2_WASM_BUILD || "";
       mod = await window.createLLK2Module({
         canvas: canvas,
+        locateFile: function (path, prefix) {
+          var url = (prefix || "") + path;
+          return buildTag ? (url + "?v=" + encodeURIComponent(buildTag)) : url;
+        },
         print: function (t) { console.log("[llk2-wasm]", t); },
         printErr: function (t) { console.warn("[llk2-wasm]", t); }
       });
