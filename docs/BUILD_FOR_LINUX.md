@@ -1,6 +1,6 @@
 # Building on Linux
 
-This guide covers building **KAWAI連連看2 — Unofficial Remastered** (`llk2-qt`, `llk2-imgui`, `llk2-bui`, and `llk2-launcher`) from source on Linux.
+This guide covers building **KAWAI連連看2 — Unofficial Remaster** (`llk2-qt`, `llk2-imgui`, `llk2-bui`, and `llk2-launcher`) from source on Linux.
 
 *(Verified on **Arch Linux** with GCC 16, CMake, SDL3, Qt 6, FreeType, Fontconfig, and ALSA.)*
 
