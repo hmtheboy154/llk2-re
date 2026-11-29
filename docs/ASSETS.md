@@ -2,7 +2,7 @@
 
 This repository contains **source code only** (`CC0-1.0`). No copyrighted original images, icons, sound effects, MIDI tracks, or commercial OST audio are distributed here.
 
-To play **KAWAI連連看2 — Unofficial Remastered**, extract the assets locally from your own copy of the original freeware executable (`D4s.exe` v1.02 or `lianliankan2.ExE` v1.00-cn).
+To play **KAWAI連連看2 — Unofficial Remaster**, extract the assets locally from your own copy of the original freeware executable (`D4s.exe` v1.02 or `lianliankan2.ExE` v1.00-cn).
 
 ---
 

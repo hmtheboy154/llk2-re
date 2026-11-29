@@ -1,4 +1,4 @@
-# KAWAI連連看2 — Unofficial Remastered
+# KAWAI連連看2 — Unofficial Remaster
 
 This branch (`remastered`) is a modern cross-platform C++20/SDL remaster of [KAWAI連連看2](https://web.archive.org/web/20060423174908/http://myweb.hinet.net:80/home4/cps-chen/history/d4s/d4s.htm), built from the decompiled VB5 source code with the help of AI.
 

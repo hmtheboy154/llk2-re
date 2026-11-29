@@ -649,7 +649,7 @@ inline AboutContent build_about_content(const core::I18n& i18n) {
         parse_about_markdown_spans(i18n.tr("about.credits.sc_trans")),
     });
 
-    // 3. Unofficial Remastered edition (Yellow)
+    // 3. Unofficial Remaster (Yellow)
     content.paragraphs.push_back(AboutParagraph{
         AboutColor{255, 232, 74},
         AboutColor{255, 244, 146},

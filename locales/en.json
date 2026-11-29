@@ -107,7 +107,7 @@
 
   "about.credits.original": "Original program made by\n[CHEN PROGRAM STUDY](https://web.archive.org/web/20070615052321/http://myweb.hinet.net/home4/cps-chen/main.htm)",
   "about.credits.sc_trans": "Simplified Chinese translation made by Casm of [LLK.cn](http://www.llk.cn/) (Previously [www.LoveSnow.com](https://web.archive.org/web/20040729014651/http://www.lovesnow.com/)).",
-  "about.credits.remaster": "Unofficial Remastered version made by [HMTheBoy154](https://github.com/hmtheboy154)\nwith the help of AI assistant.",
+  "about.credits.remaster": "Unofficial Remaster made by [HMTheBoy154](https://github.com/hmtheboy154)\nwith the help of AI assistant.",
 
   "msg.stage_clear.title": "Stage Clear",
   "msg.stage_clear.body": "Stage cleared! Advancing to Stage {level}.\nRemaining time energy awards {bonus} bonus points.",

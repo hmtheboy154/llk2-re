@@ -1,12 +1,12 @@
 # Features & Comparison (Remastered vs Original 1999 VB5)
 
-This document summarizes what the **Unofficial Remastered (`remastered`)** edition preserves from the original 1999 **KAWAI連連看2** (`D4s.exe` v1.02 / `lianliankan2.ExE` v1.00-cn) and everything new or improved in the modern C++20/SDL port.
+This document summarizes what the **Unofficial Remaster (`remastered`)** preserves from the original 1999 **KAWAI連連看2** (`D4s.exe` v1.02 / `lianliankan2.ExE` v1.00-cn) and everything new or improved in the modern C++20/SDL port.
 
 ---
 
 ## Side-by-Side Overview
 
-| Category | Original 1999 VB5 (`D4s.exe` / `v1.00-cn`) | Unofficial Remastered (`remastered`) |
+| Category | Original 1999 VB5 (`D4s.exe` / `v1.00-cn`) | Unofficial Remaster (`remastered`) |
 |---|---|---|
 | **Platforms** | Windows 95/98/XP (32-bit VB5 + Win32 GDI) | **Linux, Windows, macOS** (native 64-bit C++20 + SDL3/SDL2) |
 | **UI Frontends** | Single fixed VB5 Win32 form | **3 separate frontends** (`llk2-qt`, `llk2-imgui`, `llk2-bui`) + standalone **`llk2-launcher`** |

@@ -1,6 +1,6 @@
 # Building on Windows (MSYS2 UCRT64)
 
-This guide covers building **KAWAI連連看2 — Unofficial Remastered** (`llk2-qt.exe`, `llk2-imgui.exe`, `llk2-bui.exe`, and `llk2-launcher.exe`) natively on Windows using **MSYS2 (`UCRT64`)** — no Visual Studio / MSVC installation required.
+This guide covers building **KAWAI連連看2 — Unofficial Remaster** (`llk2-qt.exe`, `llk2-imgui.exe`, `llk2-bui.exe`, and `llk2-launcher.exe`) natively on Windows using **MSYS2 (`UCRT64`)** — no Visual Studio / MSVC installation required.
 
 *(Verified on **Windows 11 Pro 25H2** with MSYS2 UCRT64, GCC 16.2, CMake 4.5, Ninja, SDL 3.4, Qt 6.12, FreeType 2.15, and Python 3.14 — all 8 CTest targets and standalone `dist/` deployment passing.)*
 
