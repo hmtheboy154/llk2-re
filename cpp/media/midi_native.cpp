@@ -30,7 +30,7 @@ bool NativeMidiPlayer::init(std::string* err_out) {
         return false;
     }
     seq_ = seq;
-    snd_seq_set_client_name(seq, "LLK2 Remastered");
+    snd_seq_set_client_name(seq, "LLK2 Unofficial Remaster");
     port_ = snd_seq_create_simple_port(
         seq, "LLK2 MIDI Out",
         SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ,

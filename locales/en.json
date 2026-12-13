@@ -32,7 +32,7 @@
   "menu.settings.track_103": "Track 3: Air Supply - Making Love Out Of Nothing At All",
 
   "menu.settings.midi_device": "Music Playback Device",
-  "menu.settings.midi_ost": "Lossless OST Audio (FLAC/MP3)",
+  "menu.settings.midi_ost": "Lossless OST Audio (FLAC/WAV/MP3)",
   "menu.settings.midi_native": "Native OS MIDI Device",
   "menu.settings.midi_embedded": "Embedded SoundFont Synth",
   "menu.settings.select_soundfont": "Select Custom SoundFont (.sf2)...",

@@ -32,7 +32,7 @@
   "menu.settings.track_103": "音轨 3：Air Supply - Making Love Out Of Nothing At All",
 
   "menu.settings.midi_device": "音乐播放设备",
-  "menu.settings.midi_ost": "原声带无损音频 (OST FLAC/MP3)",
+  "menu.settings.midi_ost": "原声带无损音频 (OST FLAC/WAV/MP3)",
   "menu.settings.midi_native": "系统原生 MIDI 设备",
   "menu.settings.midi_embedded": "内置 SoundFont 合成器",
   "menu.settings.select_soundfont": "选择自定义 SoundFont (.sf2)...",

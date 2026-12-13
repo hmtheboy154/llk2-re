@@ -435,6 +435,7 @@ static void test_renderer_and_audio_with_assets(const std::filesystem::path& ass
             std::string val = i18n.tr(key);
             assert(!val.empty() && val != key);
         }
+        assert(i18n.tr("menu.settings.midi_ost").find("WAV") != std::string::npos);
         assert(assets.form_explain_for_lang(lang).valid());
         auto ov = llk2::ui::common::build_explain_overlay(assets, i18n);
         if (std::string(lang) == "en" || std::string(lang) == "vi") {
