@@ -1642,13 +1642,18 @@ void ImGuiApp::draw_inspector() {
 }
 
 void ImGuiApp::draw_hint_overlay() {
-    if (!show_hint_overlay_ || !game_state_.board_active() || game_state_.in_title_screen()) {
+    if (!show_hint_overlay_ || !game_state_.board_active() ||
+        game_state_.in_title_screen() || game_state_.awaiting_modal()) {
         return;
     }
     int c1 = static_cast<int>(std::lround(game_state_.board().hint_x1()));
     int r1 = static_cast<int>(std::lround(game_state_.board().hint_y1()));
     int c2 = static_cast<int>(std::lround(game_state_.board().hint_x2()));
     int r2 = static_cast<int>(std::lround(game_state_.board().hint_y2()));
+    if (c1 < 1 || c1 > core::Board::kPlayCols || r1 < 1 || r1 > core::Board::kPlayRows ||
+        c2 < 1 || c2 > core::Board::kPlayCols || r2 < 1 || r2 > core::Board::kPlayRows) {
+        return;
+    }
     if (!game_state_.board().cell(c1, r1).occupied || !game_state_.board().cell(c2, r2).occupied) {
         return;
     }

@@ -311,6 +311,13 @@ static void test_renderer_and_audio_with_assets(const std::filesystem::path& ass
     assert(snap_shown.next_hint.find("<->") != std::string::npos);
     assert(snap_shown.controller == "Xbox Series X Controller");
 
+    // Verify stale hints clear when has_valid_move() fails (e.g. deadlock)
+    gs.board().clear_all();
+    assert(gs.board().hint_x1() < 0.0f && gs.board().hint_x2() < 0.0f);
+    auto snap_no_hint = llk2::ui::common::build_inspector_snapshot(gs, audio, cfg, i18n, true);
+    assert(!snap_no_hint.has_valid_hint);
+    assert(snap_no_hint.next_hint == "-");
+
     // 4. Verify GamepadInput lifecycle is safe in headless environments
     {
         GamepadInput pad;

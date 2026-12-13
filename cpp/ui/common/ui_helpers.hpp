@@ -523,7 +523,7 @@ inline InspectorSnapshot build_inspector_snapshot(const core::GameState& gs,
     int r1 = static_cast<int>(std::lround(gs.board().hint_y1()));
     int c2 = static_cast<int>(std::lround(gs.board().hint_x2()));
     int r2 = static_cast<int>(std::lround(gs.board().hint_y2()));
-    if (!gs.in_title_screen() && gs.board_active() &&
+    if (!gs.in_title_screen() && gs.board_active() && !gs.awaiting_modal() &&
         c1 >= 1 && c1 <= core::Board::kPlayCols && r1 >= 1 && r1 <= core::Board::kPlayRows &&
         c2 >= 1 && c2 <= core::Board::kPlayCols && r2 >= 1 && r2 <= core::Board::kPlayRows &&
         gs.board().cell(c1, r1).occupied && gs.board().cell(c2, r2).occupied) {

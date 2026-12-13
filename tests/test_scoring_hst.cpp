@@ -443,6 +443,8 @@ static void test_endless_mode_and_fullscreen_config() {
         }
         assert(interior_idx == 24 && boundary_id == 25);
         assert(!gs.board().has_valid_move());
+        assert(gs.board().hint_x1() < 0.0f && gs.board().hint_y1() < 0.0f);
+        assert(gs.board().hint_x2() < 0.0f && gs.board().hint_y2() < 0.0f);
 
         // Add one immediately clickable pair at (14, 2) & (14, 3) outside the 8x6 block
         gs.board().cell(14, 2) = {true, int16_t(30), int16_t(30)};

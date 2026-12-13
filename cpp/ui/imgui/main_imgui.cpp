@@ -161,6 +161,16 @@ int main(int argc, char* argv[]) {
         gs.on_mouse_down(1, 21.0f + c2 * 40 + 10, 6.0f + r2 * 50 + 10, t + 10);
         app.render_frame();
 
+        // 6b. Regression: draw_hint_overlay() with hint coordinates reset to -1 must not crash
+        {
+            app.set_hint_highlight(true);
+            gs.board().clear_all();
+            app.render_frame();
+            app.set_hint_highlight(false);
+            app.trigger_new_game();
+            app.render_frame();
+        }
+
         if (!screenshot_path.empty()) {
             app.set_inspector_visible(true);
             app.render_frame(); // 1st frame computes AutoResize window bounds

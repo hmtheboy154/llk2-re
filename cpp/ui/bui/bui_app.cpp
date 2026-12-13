@@ -2198,7 +2198,8 @@ void BuiApp::on_board_draw(void* data, BKNode* /*node*/, BuiRaster* r, const int
     BUI_raster_mesh(r, vtx, 4, idx, 6, flags, self->board_tex_, nullptr, 0.0f, 0.0f);
 
     // Optional Inspector hint-pair highlight directly over the board
-    if (self->show_hint_overlay_ && self->game_state_.board_active() && !self->game_state_.in_title_screen()) {
+    if (self->show_hint_overlay_ && self->game_state_.board_active() &&
+        !self->game_state_.in_title_screen() && !self->game_state_.awaiting_modal()) {
         auto snap = common::build_inspector_snapshot(self->game_state_, self->audio_, self->config_, self->i18n_);
         if (snap.has_valid_hint) {
             float sx = static_cast<float>(vw) / static_cast<float>(core::GameState::kCanvasWidth);

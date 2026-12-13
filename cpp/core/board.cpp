@@ -16,6 +16,10 @@ void Board::clear_all() {
         }
     }
     tiles_left_ = 0;
+    hint_x1_ = -1.0f;
+    hint_y1_ = -1.0f;
+    hint_x2_ = -1.0f;
+    hint_y2_ = -1.0f;
 }
 
 const BoardCell& Board::cell(int c, int r) const {
@@ -40,6 +44,10 @@ void Board::init_board(Vb5Rng& rng) {
     // PaletteOff = (Int(Rnd() * 5) + PaletteOff + 1) Mod 6
     palette_off_ = (rng.next_int(5) + palette_off_ + 1) % 6;
     tiles_left_ = kTotalTiles;
+    hint_x1_ = -1.0f;
+    hint_y1_ = -1.0f;
+    hint_x2_ = -1.0f;
+    hint_y2_ = -1.0f;
 
     for (int t = 0; t < kTotalTiles; ++t) {
         tmp[t].occupied = true;
@@ -332,6 +340,10 @@ bool Board::has_valid_move(LinkPath* out_path) {
             }
         }
     }
+    hint_x1_ = -1.0f;
+    hint_y1_ = -1.0f;
+    hint_x2_ = -1.0f;
+    hint_y2_ = -1.0f;
     return false;
 }
 
