@@ -270,6 +270,18 @@ static void test_renderer_and_audio_with_assets(const std::filesystem::path& ass
     audio.update(cfg);
     assert(audio.current_midi_track() == 1);
 
+    // Hot-swap SoundFont mid-song (replays channel program/CC/pitch-bend state up to cursor)
+    if (auto sf2 = AudioEngine::discover_soundfont_path(""); !sf2.empty()) {
+        std::vector<float> pre_swap(44100 * 2, 0.0f);
+        audio.mix_audio_frames(pre_swap.data(), 44100); // advance 1.0s into track 102.mid
+        assert(audio.load_soundfont(sf2));
+        std::vector<float> post_swap(44100 * 2, 0.0f);
+        audio.mix_audio_frames(post_swap.data(), 44100); // next 1.0s triggers fresh NOTE_ONs with replayed programs
+        float swap_amp = 0.0f;
+        for (float s : post_swap) swap_amp = std::max(swap_amp, std::fabs(s));
+        assert(swap_amp > 0.0001f);
+    }
+
     // Disable BGM -> stops playback immediately
     cfg.music_on = false;
     audio.update(cfg);

@@ -357,6 +357,27 @@ bool AudioEngine::load_soundfont(const std::filesystem::path& sf2_path) {
     tsf_channel_set_bank_preset(loaded, 9, 128, 0);
 
     std::lock_guard<std::mutex> lock(audio_mutex_);
+    // Replay program/controller state up to the current playback cursor so hot-swapping
+    // a SoundFont mid-song immediately uses full instruments on every MIDI channel!
+    if (embedded_playing_.load(std::memory_order_acquire) &&
+        current_track_ >= 0 && current_track_ < 3 && preloaded_midi_[current_track_]) {
+        for (const tml_message* m = preloaded_midi_[current_track_];
+             m && m != embedded_cursor_; m = m->next) {
+            switch (m->type) {
+                case TML_PROGRAM_CHANGE:
+                    tsf_channel_set_presetnumber(loaded, m->channel, m->program, (m->channel == 9));
+                    break;
+                case TML_CONTROL_CHANGE:
+                    tsf_channel_midi_control(loaded, m->channel, m->control, m->control_value);
+                    break;
+                case TML_PITCH_BEND:
+                    tsf_channel_set_pitchwheel(loaded, m->channel, m->pitch_bend);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
     if (tsf_synth_) {
         tsf_close(tsf_synth_);
     }
