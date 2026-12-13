@@ -431,6 +431,9 @@ std::string ImGuiApp::window_title() const {
 }
 
 void ImGuiApp::trigger_new_game() {
+    pending_modals_.clear();
+    game_modal_open_pending_ = false;
+    ack_game_after_records_ = false;
     uint64_t now = common::now_steady_ms();
     game_state_.start_new_game(now);
     renderer_.render(game_state_);
@@ -439,6 +442,9 @@ void ImGuiApp::trigger_new_game() {
 
 void ImGuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
     endless_draft_ = cfg;
+    pending_modals_.clear();
+    game_modal_open_pending_ = false;
+    ack_game_after_records_ = false;
     uint64_t now = common::now_steady_ms();
     game_state_.start_endless_game(cfg, now);
     renderer_.render(game_state_);
@@ -446,6 +452,9 @@ void ImGuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
 }
 
 void ImGuiApp::trigger_give_up() {
+    pending_modals_.clear();
+    game_modal_open_pending_ = false;
+    ack_game_after_records_ = false;
     game_state_.give_up_game();
     renderer_.render(game_state_);
     board_dirty_ = true;
@@ -1160,6 +1169,12 @@ void ImGuiApp::draw_menu_bar() {
 
 void ImGuiApp::draw_game_event_modal() {
     if (pending_modals_.empty()) return;
+    // Defer opening/drawing queued game modals while another modal (About/Rules/Records/etc.)
+    // is active so popups never stack or double-dismiss on Enter/Escape.
+    if (show_records_modal_ || show_explain_modal_ || show_author_modal_ ||
+        show_endless_modal_ || show_path_modal_) {
+        return;
+    }
 
     const auto& ev = pending_modals_.front();
     std::string title;

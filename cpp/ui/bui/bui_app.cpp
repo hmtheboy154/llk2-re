@@ -839,6 +839,8 @@ void BuiApp::flush_deferred_actions() {
 }
 
 void BuiApp::trigger_new_game() {
+    pending_game_modals_.clear();
+    ack_game_after_records_ = false;
     close_active_modal();
     game_state_.start_new_game(common::now_steady_ms());
     rebuild_menus();
@@ -850,6 +852,8 @@ void BuiApp::trigger_new_game() {
 
 void BuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
     endless_draft_ = cfg;
+    pending_game_modals_.clear();
+    ack_game_after_records_ = false;
     close_active_modal();
     game_state_.start_endless_game(cfg, common::now_steady_ms());
     rebuild_menus();
@@ -860,6 +864,8 @@ void BuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
 }
 
 void BuiApp::trigger_give_up() {
+    pending_game_modals_.clear();
+    ack_game_after_records_ = false;
     close_active_modal();
     game_state_.give_up_game();
     rebuild_menus();
@@ -1009,6 +1015,9 @@ void BuiApp::close_active_modal() {
     }
     if (board_node_) {
         BK_node_invalidate(board_node_);
+    }
+    if (!pending_game_modals_.empty()) {
+        show_next_game_modal();
     }
 }
 

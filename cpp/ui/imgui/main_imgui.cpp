@@ -215,6 +215,25 @@ int main(int argc, char* argv[]) {
             return 4;
         }
 
+        // 8b. Regression: timer expiring while About modal is open must defer game modal cleanly
+        {
+            llk2::core::EndlessConfig timed_cfg;
+            timed_cfg.type = llk2::core::EndlessModeType::AllLevels;
+            timed_cfg.no_time_limit = false;
+            timed_cfg.unlimited_shuffle = true;
+            app.trigger_endless_game(timed_cfg);
+            app.open_author_modal();
+            app.render_frame();
+            gs.tick(llk2::ui::common::now_steady_ms() + 610000);
+            app.render_frame();
+            if (!gs.awaiting_modal()) {
+                std::fprintf(stderr, "[FAIL] llk2-imgui smoke_test: timeout while Author open did not pause game\n");
+                app.shutdown();
+                audio.shutdown();
+                return 5;
+            }
+        }
+
         app.trigger_give_up();
         app.render_frame();
 
