@@ -230,6 +230,68 @@ static void test_gamestate_progression() {
     assert(!gs.animating_link());
     assert(gs.sel1_c() == 4 && gs.sel1_r() == 1);
     assert(gs.last_tick_ms() == tick_before + 70.0f);
+
+    // Regression: matching the final pair at 599.9s (before 200ms flash crosses 600.0s) must award
+    // the pre-flash +1 time bonus (matching D4s.exe v1.02) and NEVER produce a negative bonus!
+    {
+        GameState late_gs;
+        uint64_t t = 1000;
+        late_gs.start_new_game(t);
+        late_gs.board().clear_all();
+        late_gs.board().cell(2, 2) = {true, 1, 1};
+        late_gs.board().cell(3, 2) = {true, 1, 1};
+        late_gs.board().set_tiles_left(2);
+        late_gs.tick(t + 599900); // 599.9s elapsed -> 1 second left
+        assert(late_gs.remaining_seconds() == 1);
+
+        late_gs.on_mouse_down(1, 21.0f + 2 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        late_gs.on_mouse_down(1, 21.0f + 3 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        assert(late_gs.animating_link());
+        // Flash completes after 600.0s (601.5s wall time due to a frame stall / window drag)
+        late_gs.tick(t + 601500);
+        assert(late_gs.remaining_seconds() == 0); // clamped, never negative
+        assert(late_gs.awaiting_modal());
+        auto evs2 = late_gs.consume_events();
+        bool saw_clear = false;
+        for (const auto& ev : evs2) {
+            if (ev.type == GameEventType::StageClearModal) {
+                saw_clear = true;
+                assert(ev.bonus == 1);
+                assert(ev.total_score == 21.0f);
+            }
+        }
+        assert(saw_clear);
+    }
+
+    // Regression: non-final pair matched at 599.9s whose 200ms flash ends after 600.0s must
+    // immediately trigger TimeoutGameOverModal on completion instead of allowing extra moves.
+    {
+        GameState late_gs2;
+        uint64_t t = 1000;
+        late_gs2.start_new_game(t);
+        late_gs2.board().clear_all();
+        late_gs2.board().cell(2, 2) = {true, 1, 1};
+        late_gs2.board().cell(3, 2) = {true, 1, 1};
+        late_gs2.board().cell(5, 2) = {true, 2, 2};
+        late_gs2.board().cell(6, 2) = {true, 2, 2};
+        late_gs2.board().set_tiles_left(4);
+        late_gs2.tick(t + 599900);
+        late_gs2.on_mouse_down(1, 21.0f + 2 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        late_gs2.on_mouse_down(1, 21.0f + 3 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        assert(late_gs2.animating_link());
+        late_gs2.tick(t + 600200);
+        assert(!late_gs2.animating_link());
+        assert(late_gs2.remaining_seconds() == 0);
+        assert(late_gs2.awaiting_modal());
+        auto evs2 = late_gs2.consume_events();
+        bool saw_timeout = false;
+        for (const auto& ev : evs2) {
+            if (ev.type == GameEventType::TimeoutGameOverModal) {
+                saw_timeout = true;
+            }
+        }
+        assert(saw_timeout);
+    }
 }
 
 static void clear_current_stage(GameState& gs, uint64_t& t_ms) {
