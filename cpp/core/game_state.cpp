@@ -294,7 +294,7 @@ void GameState::select_tile_at(int col, int row, uint64_t now_ms) {
 }
 
 void GameState::cancel_selection() {
-    if (!board_active_ || in_title_screen_ || awaiting_modal_) {
+    if (!board_active_ || in_title_screen_ || awaiting_modal_ || animating_link_) {
         return;
     }
     if (sel1_c_ > 0) {

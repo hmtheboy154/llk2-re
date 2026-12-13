@@ -603,6 +603,15 @@ static void test_keyboard_cursor_navigation() {
     gs.activate_cursor(t += 10);
     assert(gs.animating_link());
 
+    // Regression: keyboard/gamepad cancel_selection() during the 200ms match flash must be a no-op
+    // (must NOT clear sel1/sel2 mid-flash or emit SFX 201 that cuts off the match chime!).
+    gs.consume_events();
+    gs.cancel_selection();
+    assert(gs.animating_link());
+    assert(gs.sel1_c() == 2 && gs.sel1_r() == 2);
+    assert(gs.sel2_c() == 8 && gs.sel2_r() == 2);
+    assert(gs.consume_events().empty());
+
     // After 200ms link flash completes and removes (2, 2) & (8, 2), cursor snaps to a remaining tile!
     gs.tick(t += 250);
     assert(!gs.animating_link());
