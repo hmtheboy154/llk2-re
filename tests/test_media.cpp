@@ -10,9 +10,11 @@
 #undef NDEBUG
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -131,6 +133,87 @@ static void test_renderer_and_audio_with_assets(const std::filesystem::path& ass
     RgbaSurface scaled_bilinear;
     renderer.scale_to(1152, 825, ScaleFilter::Bilinear, scaled_bilinear);
     assert(scaled_bilinear.width == 1152 && scaled_bilinear.height == 825);
+
+    // Verify VB5 banker's rounding (round-half-to-even) on the 300px timer bar:
+    // At rem_sec = 599 -> 299.5 -> 300px; at rem_sec = 597 -> 298.5 -> 298px (not 299px!).
+    {
+        auto is_non_black = [&](int x, int y) {
+            size_t idx = (static_cast<size_t>(y) * BoardRenderer::WIDTH + x) * 4;
+            return renderer.canvas().pixels[idx + 0] != 0 ||
+                   renderer.canvas().pixels[idx + 1] != 0 ||
+                   renderer.canvas().pixels[idx + 2] != 0;
+        };
+        GameState timer_gs;
+        timer_gs.start_new_game(1000);
+        timer_gs.tick(2000); // 599s -> 299.5 -> 300
+        renderer.render(timer_gs);
+        assert(is_non_black(234 + 299, 12));
+
+        timer_gs.tick(4000); // 597s -> 298.5 -> 298 (banker's round to even!)
+        renderer.render(timer_gs);
+        assert(is_non_black(234 + 297, 12));
+        assert(!is_non_black(234 + 298, 12));
+    }
+
+    // Verify dynamic centering for custom-sized Pic_Title & Pic_Level mod assets (e.g. 200x100)
+    {
+        auto write_solid_bmp = [](const std::filesystem::path& path, int w, int h, uint8_t r, uint8_t g, uint8_t b) {
+            int row_bytes = ((w * 3 + 3) / 4) * 4;
+            uint32_t img_size = static_cast<uint32_t>(row_bytes * h);
+            uint32_t file_size = 54 + img_size;
+            std::vector<uint8_t> bmp(file_size, 0);
+            bmp[0] = 'B'; bmp[1] = 'M';
+            bmp[2] = file_size & 0xFF; bmp[3] = (file_size >> 8) & 0xFF;
+            bmp[4] = (file_size >> 16) & 0xFF; bmp[5] = (file_size >> 24) & 0xFF;
+            bmp[10] = 54;
+            bmp[14] = 40;
+            bmp[18] = w & 0xFF; bmp[19] = (w >> 8) & 0xFF;
+            bmp[22] = h & 0xFF; bmp[23] = (h >> 8) & 0xFF;
+            bmp[26] = 1;
+            bmp[28] = 24;
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    size_t off = 54 + static_cast<size_t>(y) * row_bytes + x * 3;
+                    bmp[off + 0] = b;
+                    bmp[off + 1] = g;
+                    bmp[off + 2] = r;
+                }
+            }
+            std::ofstream f(path, std::ios::binary | std::ios::trunc);
+            f.write(reinterpret_cast<const char*>(bmp.data()), static_cast<std::streamsize>(bmp.size()));
+        };
+
+        auto tmp_mod_pack = std::filesystem::temp_directory_path() / "llk2_test_custom_dim_pack";
+        std::filesystem::remove_all(tmp_mod_pack);
+        std::filesystem::copy(assets_dir, tmp_mod_pack, std::filesystem::copy_options::recursive);
+        for (const char* ext : {".bmp", ".jpg", ".gif", ".png"}) {
+            std::filesystem::remove(tmp_mod_pack / "images" / (std::string("Pic_Title_Picture") + ext));
+            std::filesystem::remove(tmp_mod_pack / "images" / (std::string("Pic_Level_0_Picture") + ext));
+        }
+        write_solid_bmp(tmp_mod_pack / "images" / "Pic_Title_Picture.bmp", 200, 100, 10, 200, 30);
+        write_solid_bmp(tmp_mod_pack / "images" / "Pic_Level_0_Picture.bmp", 200, 100, 200, 40, 20);
+
+        AssetManager mod_assets;
+        assert(mod_assets.load_from_dir(tmp_mod_pack, &err));
+        assert(mod_assets.pic_title().width == 200 && mod_assets.pic_title().height == 100);
+        BoardRenderer mod_ren(mod_assets);
+        GameState mod_gs;
+        mod_ren.render(mod_gs); // title centered at ((768-200)/2, (550-100)/2 - 20) = (284, 205)
+        size_t in_idx = (static_cast<size_t>(205) * 768 + 284) * 4;
+        size_t out_idx = (static_cast<size_t>(205) * 768 + 283) * 4;
+        assert(mod_ren.canvas().pixels[in_idx + 1] == 200);
+        assert(mod_ren.canvas().pixels[out_idx + 1] == 0);
+
+        mod_gs.start_new_game(1000);
+        mod_gs.board().clear_all(); // uncover background cleanly
+        mod_ren.render(mod_gs);     // Pic_Level_0 centered at ((768-200)/2, (550-100)/2) = (284, 225)
+        size_t bg_in = (static_cast<size_t>(225) * 768 + 284) * 4;
+        size_t bg_out = (static_cast<size_t>(225) * 768 + 283) * 4;
+        assert(mod_ren.canvas().pixels[bg_in + 0] == 200);
+        assert(mod_ren.canvas().pixels[bg_out + 0] == 0);
+
+        std::filesystem::remove_all(tmp_mod_pack);
+    }
 
     // 2. Verify AudioEngine (WAV SFX + Embedded SoundFont MIDI + Native OS MIDI + Track Rotation)
 #if defined(_WIN32)
