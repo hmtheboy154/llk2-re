@@ -74,6 +74,7 @@ private:
     bool init_embedded_synth(const core::Config& cfg);
     bool start_midi_track(int track_idx, core::MidiBackend backend);
     bool open_ost_stream(const std::filesystem::path& ost_path);
+    uint64_t read_ost_stereo_frames_locked(float* dst_stereo, uint64_t count);
     void close_ost_stream_locked();
     void stop_all_midi();
 
@@ -117,6 +118,12 @@ private:
     void* ost_wav_ = nullptr;  // drwav*
     void* ost_mp3_ = nullptr;  // drmp3*
     uint32_t ost_channels_ = 2;
+    uint32_t ost_sample_rate_ = SAMPLE_RATE;
+    std::vector<float> ost_decode_buf_;
+    std::vector<float> ost_resample_buf_;
+    size_t ost_resample_frames_ = 0;
+    double ost_resample_pos_ = 0.0;
+    bool ost_eof_ = false;
     std::atomic<bool> ost_playing_{false};
     std::atomic<bool> ost_finished_{false};
 

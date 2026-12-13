@@ -324,6 +324,70 @@ static void test_renderer_and_audio_with_assets(const std::filesystem::path& ass
         }
         assert(wav_ost_amp > 0.001f);
         wav_audio.shutdown();
+
+        // Regression: 48 kHz 4-channel OST WAV must resample cleanly to 44.1 kHz (~22050 frames for 0.5s)
+        // and downmix without silence/infinite looping; 44.1 kHz mono WAV must NOT cut off when mixing >2048 frames.
+        auto write_pcm16_wav = [](const std::filesystem::path& path, uint32_t sr, uint16_t ch, uint32_t frames) {
+            uint32_t data_bytes = frames * ch * 2;
+            uint32_t riff_size = 36 + data_bytes;
+            uint32_t byte_rate = sr * ch * 2;
+            uint16_t block_align = static_cast<uint16_t>(ch * 2);
+            std::ofstream f(path, std::ios::binary | std::ios::trunc);
+            auto w16 = [&](uint16_t v) { char b[2] = {char(v & 0xFF), char((v >> 8) & 0xFF)}; f.write(b, 2); };
+            auto w32 = [&](uint32_t v) {
+                char b[4] = {char(v & 0xFF), char((v >> 8) & 0xFF), char((v >> 16) & 0xFF), char((v >> 24) & 0xFF)};
+                f.write(b, 4);
+            };
+            f.write("RIFF", 4); w32(riff_size); f.write("WAVE", 4);
+            f.write("fmt ", 4); w32(16); w16(1); w16(ch); w32(sr); w32(byte_rate); w16(block_align); w16(16);
+            f.write("data", 4); w32(data_bytes);
+            std::vector<int16_t> samples(static_cast<size_t>(frames) * ch);
+            for (uint32_t i = 0; i < frames; ++i) {
+                int16_t s = static_cast<int16_t>(std::sin(2.0 * 3.14159265358979 * 440.0 * i / sr) * 16000.0);
+                for (uint16_t c = 0; c < ch; ++c) {
+                    samples[static_cast<size_t>(i) * ch + c] = s;
+                }
+            }
+            f.write(reinterpret_cast<const char*>(samples.data()), static_cast<std::streamsize>(data_bytes));
+        };
+
+        write_pcm16_wav(tmp_wav_pack / "ost" / "101.wav", 48000, 4, 24000); // 0.5s @ 48kHz 4-ch
+        write_pcm16_wav(tmp_wav_pack / "ost" / "102.wav", 44100, 1, 10000); // 10000 frames @ 44.1kHz mono
+        write_pcm16_wav(tmp_wav_pack / "ost" / "103.wav", 44100, 2, 10000);
+
+        AssetManager rs_assets;
+        assert(rs_assets.load_from_dir(tmp_wav_pack, &err));
+        Config rs_cfg;
+        rs_cfg.music_on = true;
+        rs_cfg.midi_backend = MidiBackend::OstAudio;
+        AudioEngine rs_audio;
+        assert(rs_audio.init(rs_assets, rs_cfg, &err));
+        assert(rs_audio.current_midi_track() == 0);
+
+        size_t total_out_frames = 0;
+        float max_4ch_amp = 0.0f;
+        std::vector<float> chunk(1024 * 2, 0.0f);
+        for (int iter = 0; iter < 40 && rs_audio.is_midi_playing(); ++iter) {
+            rs_audio.mix_audio_frames(chunk.data(), 1024);
+            for (float s : chunk) max_4ch_amp = std::max(max_4ch_amp, std::fabs(s));
+            total_out_frames += 1024;
+        }
+        assert(!rs_audio.is_midi_playing());
+        assert(max_4ch_amp > 0.1f);
+        // 0.5s resampled to 44100 Hz = 22050 frames (22 * 1024 = 22528 frames; unresampled 24000 would be 24576!)
+        assert(total_out_frames >= 21504 && total_out_frames <= 23552);
+
+        // Advance to track 1 (102.wav: 10000-frame mono) and request 4096 frames (>2048) in one call
+        rs_audio.update(rs_cfg);
+        assert(rs_audio.current_midi_track() == 1);
+        std::vector<float> big_mono(4096 * 2, 0.0f);
+        rs_audio.mix_audio_frames(big_mono.data(), 4096);
+        assert(rs_audio.is_midi_playing()); // must NOT prematurely end at 2048 frames!
+        float mono_amp = 0.0f;
+        for (float s : big_mono) mono_amp = std::max(mono_amp, std::fabs(s));
+        assert(mono_amp > 0.1f);
+
+        rs_audio.shutdown();
         std::filesystem::remove_all(tmp_wav_pack);
     }
 
