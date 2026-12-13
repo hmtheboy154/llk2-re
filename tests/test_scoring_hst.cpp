@@ -6,9 +6,13 @@
 
 #undef NDEBUG
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <limits>
 
 using namespace llk2::core;
 
@@ -69,6 +73,59 @@ static void test_hst_and_json_persistence() {
 
     std::filesystem::remove(hst_path);
     std::filesystem::remove(json_path);
+
+    // Regression: malformed scores.json & corrupt NaN/Inf/negative d4s.hst must never crash
+    {
+        auto bad_json = tmp_dir / "llk2_test_bad_scores.json";
+        {
+            std::ofstream f(bad_json, std::ios::trunc);
+            f << R"([{"name":"Bad","score":"---"}])";
+        }
+        HighScoreTable bad_tbl;
+        assert(!bad_tbl.load_json(bad_json));
+
+        {
+            std::ofstream f(bad_json, std::ios::trunc);
+            f << R"([{"name":"Overflow","score":1e999}])";
+        }
+        assert(!bad_tbl.load_json(bad_json));
+
+        {
+            std::ofstream f(bad_json, std::ios::trunc);
+            f << R"([{"name":"Neg","score":-42.0}])";
+        }
+        assert(bad_tbl.load_json(bad_json));
+        assert(bad_tbl.entries()[0].score == 0.0f);
+        std::filesystem::remove(bad_json);
+
+        auto bad_hst = tmp_dir / "llk2_test_bad_d4s.hst";
+        {
+            std::array<char, HighScoreTable::kLegacyFileBytes> raw{};
+            raw.fill(' ');
+            float vals[3] = {
+                std::numeric_limits<float>::quiet_NaN(),
+                std::numeric_limits<float>::infinity(),
+                -100.0f
+            };
+            for (int i = 0; i < 3; ++i) {
+                std::memcpy(raw.data() + i * HighScoreTable::kLegacyRecordBytes + 8, &vals[i], sizeof(float));
+            }
+            for (int i = 3; i < HighScoreTable::kCount; ++i) {
+                float z = 0.0f;
+                std::memcpy(raw.data() + i * HighScoreTable::kLegacyRecordBytes + 8, &z, sizeof(float));
+            }
+            std::ofstream f(bad_hst, std::ios::binary | std::ios::trunc);
+            f.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+        }
+        HighScoreTable hst_tbl;
+        assert(hst_tbl.load_legacy_hst(bad_hst));
+        for (int i = 0; i < HighScoreTable::kCount; ++i) {
+            assert(std::isfinite(hst_tbl.entries()[i].score) && hst_tbl.entries()[i].score == 0.0f);
+        }
+        assert(!hst_tbl.is_high_score(std::numeric_limits<float>::quiet_NaN()));
+        assert(!hst_tbl.is_high_score(std::numeric_limits<float>::infinity()));
+        std::filesystem::remove(bad_hst);
+    }
 }
 
 static void test_config_and_i18n() {

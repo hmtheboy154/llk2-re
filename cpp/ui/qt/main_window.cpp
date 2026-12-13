@@ -1073,7 +1073,7 @@ void MainWindow::check_and_show_high_score(float final_score) {
     if (!scores_.is_high_score(final_score)) {
         return;
     }
-    std::string def_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+    std::string def_name = common::normalize_player_name(config_.player_name, i18n_);
     int rank = scores_.insert_score(def_name, final_score);
     if (rank >= 0) {
         TableDialog dlg(scores_, i18n_, rank, def_name, this);

@@ -1131,7 +1131,7 @@ void BuiApp::accept_game_event_modal() {
     }
 
     if (check_hs && scores_.is_high_score(ev.total_score)) {
-        std::string def_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+        std::string def_name = common::normalize_player_name(config_.player_name, i18n_);
         int rank = scores_.insert_score(def_name, ev.total_score);
         if (rank >= 0) {
             ack_game_after_records_ = true;
@@ -1332,7 +1332,7 @@ void BuiApp::open_records_modal(int editable_rank) {
     clear_modal_content();
     records_editable_rank_ = editable_rank;
 
-    std::string init_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+    std::string init_name = common::normalize_player_name(config_.player_name, i18n_);
     if (editable_rank >= 0 && editable_rank < core::HighScoreTable::kCount) {
         scores_.update_rank_name(editable_rank, init_name);
     }
@@ -1460,8 +1460,7 @@ void BuiApp::open_records_modal(int editable_rank) {
 void BuiApp::accept_records_modal() {
     if (records_editable_rank_ >= 0 && records_editable_rank_ < core::HighScoreTable::kCount && modal_name_edit_) {
         const char* raw = BK_get_str(modal_name_edit_, "value");
-        std::string nm = raw ? std::string(raw) : std::string();
-        if (nm.empty()) nm = i18n_.tr("table.default_player");
+        std::string nm = common::normalize_player_name(raw ? raw : "", i18n_);
         scores_.update_rank_name(records_editable_rank_, nm);
         config_.player_name = nm;
         save_config_and_scores();
@@ -2018,8 +2017,7 @@ void BuiApp::on_host_emit(void* data, BKNode* node, int kind, void* ref, double 
     if (kind == BK_EV_CHANGE && node == self->modal_name_edit_) {
         if (self->records_editable_rank_ >= 0 && self->records_editable_rank_ < core::HighScoreTable::kCount) {
             const char* raw = BK_get_str(node, "value");
-            std::string nm = raw ? std::string(raw) : std::string();
-            if (nm.empty()) nm = self->i18n_.tr("table.default_player");
+            std::string nm = common::normalize_player_name(raw ? raw : "", self->i18n_);
             self->scores_.update_rank_name(self->records_editable_rank_, nm);
             if (self->modal_rank_name_lbl_) {
                 BK_set_str(self->modal_rank_name_lbl_, "text",

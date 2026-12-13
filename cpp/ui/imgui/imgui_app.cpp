@@ -513,7 +513,7 @@ void ImGuiApp::open_endless_modal() {
 
 void ImGuiApp::open_records_modal(int editable_rank) {
     records_editable_rank_ = editable_rank;
-    std::string init_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+    std::string init_name = common::normalize_player_name(config_.player_name, i18n_);
     std::snprintf(records_name_buf_, sizeof(records_name_buf_), "%s", init_name.c_str());
     if (editable_rank >= 0 && editable_rank < core::HighScoreTable::kCount) {
         scores_.update_rank_name(editable_rank, init_name);
@@ -1252,7 +1252,7 @@ void ImGuiApp::draw_game_event_modal() {
             if (!pending_modals_.empty()) {
                 game_modal_open_pending_ = true;
             } else if (check_hs && scores_.is_high_score(final_score)) {
-                std::string def_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+                std::string def_name = common::normalize_player_name(config_.player_name, i18n_);
                 int rank = scores_.insert_score(def_name, final_score);
                 if (rank >= 0) {
                     ack_game_after_records_ = true;
@@ -1331,8 +1331,7 @@ void ImGuiApp::draw_records_modal() {
             ImGui::TextUnformatted(prompt.c_str());
             ImGui::SetNextItemWidth(-1.0f);
             if (ImGui::InputText("##player_name_edit", records_name_buf_, sizeof(records_name_buf_))) {
-                std::string nm = records_name_buf_;
-                if (nm.empty()) nm = i18n_.tr("table.default_player");
+                std::string nm = common::normalize_player_name(records_name_buf_, i18n_);
                 scores_.update_rank_name(records_editable_rank_, nm);
             }
         }
@@ -1351,8 +1350,7 @@ void ImGuiApp::draw_records_modal() {
                       gamepad_accept_modal_ || gamepad_cancel_modal_;
         if (accept || !show_records_modal_) {
             if (records_editable_rank_ >= 0 && records_editable_rank_ < core::HighScoreTable::kCount) {
-                std::string nm = records_name_buf_;
-                if (nm.empty()) nm = i18n_.tr("table.default_player");
+                std::string nm = common::normalize_player_name(records_name_buf_, i18n_);
                 scores_.update_rank_name(records_editable_rank_, nm);
                 config_.player_name = nm;
                 save_config_and_scores();

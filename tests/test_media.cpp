@@ -462,6 +462,9 @@ static void test_renderer_and_audio_with_assets(const std::filesystem::path& ass
 
     // Verify hint coordinates stay hidden until reveal_hint is enabled, and Controller field formats cleanly
     assert(i18n.set_language("en"));
+    assert(llk2::ui::common::normalize_player_name("   \t\r\n  ", i18n) == i18n.tr("table.default_player"));
+    assert(llk2::ui::common::normalize_player_name("  Alice  ", i18n) == "Alice");
+    assert(llk2::ui::common::normalize_player_name("", i18n) == i18n.tr("table.default_player"));
     auto snap_hidden = llk2::ui::common::build_inspector_snapshot(gs, audio, cfg, i18n, false);
     auto snap_shown = llk2::ui::common::build_inspector_snapshot(gs, audio, cfg, i18n, true, "Xbox Series X Controller");
     assert(snap_hidden.has_valid_hint);
