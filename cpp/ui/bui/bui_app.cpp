@@ -839,6 +839,8 @@ void BuiApp::flush_deferred_actions() {
 }
 
 void BuiApp::trigger_new_game() {
+    pending_game_modals_.clear();
+    ack_game_after_records_ = false;
     close_active_modal();
     game_state_.start_new_game(common::now_steady_ms());
     rebuild_menus();
@@ -850,6 +852,8 @@ void BuiApp::trigger_new_game() {
 
 void BuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
     endless_draft_ = cfg;
+    pending_game_modals_.clear();
+    ack_game_after_records_ = false;
     close_active_modal();
     game_state_.start_endless_game(cfg, common::now_steady_ms());
     rebuild_menus();
@@ -860,6 +864,8 @@ void BuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
 }
 
 void BuiApp::trigger_give_up() {
+    pending_game_modals_.clear();
+    ack_game_after_records_ = false;
     close_active_modal();
     game_state_.give_up_game();
     rebuild_menus();
@@ -1010,6 +1016,9 @@ void BuiApp::close_active_modal() {
     if (board_node_) {
         BK_node_invalidate(board_node_);
     }
+    if (!pending_game_modals_.empty()) {
+        show_next_game_modal();
+    }
 }
 
 void BuiApp::show_game_event_modal(const core::GameEvent& ev) {
@@ -1122,7 +1131,7 @@ void BuiApp::accept_game_event_modal() {
     }
 
     if (check_hs && scores_.is_high_score(ev.total_score)) {
-        std::string def_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+        std::string def_name = common::normalize_player_name(config_.player_name, i18n_);
         int rank = scores_.insert_score(def_name, ev.total_score);
         if (rank >= 0) {
             ack_game_after_records_ = true;
@@ -1323,7 +1332,7 @@ void BuiApp::open_records_modal(int editable_rank) {
     clear_modal_content();
     records_editable_rank_ = editable_rank;
 
-    std::string init_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+    std::string init_name = common::normalize_player_name(config_.player_name, i18n_);
     if (editable_rank >= 0 && editable_rank < core::HighScoreTable::kCount) {
         scores_.update_rank_name(editable_rank, init_name);
     }
@@ -1451,8 +1460,7 @@ void BuiApp::open_records_modal(int editable_rank) {
 void BuiApp::accept_records_modal() {
     if (records_editable_rank_ >= 0 && records_editable_rank_ < core::HighScoreTable::kCount && modal_name_edit_) {
         const char* raw = BK_get_str(modal_name_edit_, "value");
-        std::string nm = raw ? std::string(raw) : std::string();
-        if (nm.empty()) nm = i18n_.tr("table.default_player");
+        std::string nm = common::normalize_player_name(raw ? raw : "", i18n_);
         scores_.update_rank_name(records_editable_rank_, nm);
         config_.player_name = nm;
         save_config_and_scores();
@@ -2009,8 +2017,7 @@ void BuiApp::on_host_emit(void* data, BKNode* node, int kind, void* ref, double 
     if (kind == BK_EV_CHANGE && node == self->modal_name_edit_) {
         if (self->records_editable_rank_ >= 0 && self->records_editable_rank_ < core::HighScoreTable::kCount) {
             const char* raw = BK_get_str(node, "value");
-            std::string nm = raw ? std::string(raw) : std::string();
-            if (nm.empty()) nm = self->i18n_.tr("table.default_player");
+            std::string nm = common::normalize_player_name(raw ? raw : "", self->i18n_);
             self->scores_.update_rank_name(self->records_editable_rank_, nm);
             if (self->modal_rank_name_lbl_) {
                 BK_set_str(self->modal_rank_name_lbl_, "text",
@@ -2198,7 +2205,8 @@ void BuiApp::on_board_draw(void* data, BKNode* /*node*/, BuiRaster* r, const int
     BUI_raster_mesh(r, vtx, 4, idx, 6, flags, self->board_tex_, nullptr, 0.0f, 0.0f);
 
     // Optional Inspector hint-pair highlight directly over the board
-    if (self->show_hint_overlay_ && self->game_state_.board_active() && !self->game_state_.in_title_screen()) {
+    if (self->show_hint_overlay_ && self->game_state_.board_active() &&
+        !self->game_state_.in_title_screen() && !self->game_state_.awaiting_modal()) {
         auto snap = common::build_inspector_snapshot(self->game_state_, self->audio_, self->config_, self->i18n_);
         if (snap.has_valid_hint) {
             float sx = static_cast<float>(vw) / static_cast<float>(core::GameState::kCanvasWidth);

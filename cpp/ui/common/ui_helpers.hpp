@@ -8,6 +8,7 @@
 #include "media/sdl_compat.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -28,6 +29,22 @@ inline uint64_t now_steady_ms() noexcept {
     using clock = std::chrono::steady_clock;
     return static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(clock::now().time_since_epoch()).count());
+}
+
+// Trims leading/trailing ASCII whitespace from a player name and falls back to the localized default.
+inline std::string normalize_player_name(std::string_view raw, const core::I18n& i18n) {
+    size_t start = 0;
+    while (start < raw.size() && std::isspace(static_cast<unsigned char>(raw[start]))) {
+        ++start;
+    }
+    size_t end = raw.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(raw[end - 1]))) {
+        --end;
+    }
+    if (start >= end) {
+        return i18n.tr("table.default_player");
+    }
+    return std::string(raw.substr(start, end - start));
 }
 
 // Strips Win32/Qt '&' mnemonic markers (e.g. "遊戲(&G)" -> "遊戲(G)", "A&&B" -> "A&B").
@@ -523,7 +540,7 @@ inline InspectorSnapshot build_inspector_snapshot(const core::GameState& gs,
     int r1 = static_cast<int>(std::lround(gs.board().hint_y1()));
     int c2 = static_cast<int>(std::lround(gs.board().hint_x2()));
     int r2 = static_cast<int>(std::lround(gs.board().hint_y2()));
-    if (!gs.in_title_screen() && gs.board_active() &&
+    if (!gs.in_title_screen() && gs.board_active() && !gs.awaiting_modal() &&
         c1 >= 1 && c1 <= core::Board::kPlayCols && r1 >= 1 && r1 <= core::Board::kPlayRows &&
         c2 >= 1 && c2 <= core::Board::kPlayCols && r2 >= 1 && r2 <= core::Board::kPlayRows &&
         gs.board().cell(c1, r1).occupied && gs.board().cell(c2, r2).occupied) {

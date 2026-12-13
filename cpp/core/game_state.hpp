@@ -133,6 +133,7 @@ private:
     void process_selection(uint64_t now_ms);
     // Returns true if completing the pair triggered a deadlock shuffle.
     bool complete_matched_pair(uint64_t now_ms);
+    void trigger_timeout_game_over();
     void update_hover_from_last_mouse() noexcept;
     bool snap_cursor_to_nearest_occupied(int pref_c, int pref_r) noexcept;
 
@@ -157,6 +158,7 @@ private:
     float score_ = 0.0f;
     float time_left_ = kStageTimeLimitSec;
     float last_tick_ms_ = 0.0f;
+    float match_start_tick_ms_ = 0.0f;
     uint64_t last_wall_ms_ = 0;
 
     // Endless Mode state

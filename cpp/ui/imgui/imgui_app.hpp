@@ -69,6 +69,7 @@ public:
     void open_explain_modal();
     void open_author_modal();
     void set_inspector_visible(bool visible) { show_inspector_ = visible; }
+    void set_hint_highlight(bool enabled) { show_hint_overlay_ = enabled; }
 
     core::GameState& game_state() noexcept { return game_state_; }
     const core::GameState& game_state() const noexcept { return game_state_; }

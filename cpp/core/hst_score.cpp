@@ -1,4 +1,7 @@
 #include "hst_score.hpp"
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -70,7 +73,7 @@ int HighScoreTable::legacy_dbcs_byte_len(std::string_view utf8_str) {
 }
 
 bool HighScoreTable::is_high_score(float sc) const noexcept {
-    return sc > entries_[kCount - 1].score;
+    return std::isfinite(sc) && sc > entries_[kCount - 1].score;
 }
 
 int HighScoreTable::insert_score(const std::string& player_name, float sc) {
@@ -111,6 +114,9 @@ bool HighScoreTable::load_legacy_hst(const std::filesystem::path& path) {
         entries_[i].name = unscramble(raw_name);
         float sc = 0.0f;
         std::memcpy(&sc, rec + 8, sizeof(float));
+        if (!std::isfinite(sc) || sc < 0.0f) {
+            sc = 0.0f;
+        }
         entries_[i].score = sc;
     }
     return true;
@@ -219,7 +225,14 @@ bool HighScoreTable::load_json(const std::filesystem::path& path) {
         size_t num_start = content.find_first_of("-0123456789.", scolon + 1);
         if (num_start == std::string::npos) break;
         size_t num_end = content.find_first_not_of("-0123456789.eE+", num_start);
-        float sc = std::stof(content.substr(num_start, num_end - num_start));
+        std::string num_str = content.substr(num_start, num_end - num_start);
+        char* endptr = nullptr;
+        errno = 0;
+        float sc = std::strtof(num_str.c_str(), &endptr);
+        if (endptr == num_str.c_str() || errno == ERANGE || !std::isfinite(sc)) {
+            break;
+        }
+        if (sc < 0.0f) sc = 0.0f;
         parsed[idx].name = std::move(name);
         parsed[idx].score = sc;
         ++idx;

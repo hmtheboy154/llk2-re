@@ -532,6 +532,9 @@ std::string ImGuiApp::window_title() const {
 }
 
 void ImGuiApp::trigger_new_game() {
+    pending_modals_.clear();
+    game_modal_open_pending_ = false;
+    ack_game_after_records_ = false;
     uint64_t now = common::now_steady_ms();
     game_state_.start_new_game(now);
     renderer_.render(game_state_);
@@ -540,6 +543,9 @@ void ImGuiApp::trigger_new_game() {
 
 void ImGuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
     endless_draft_ = cfg;
+    pending_modals_.clear();
+    game_modal_open_pending_ = false;
+    ack_game_after_records_ = false;
     uint64_t now = common::now_steady_ms();
     game_state_.start_endless_game(cfg, now);
     renderer_.render(game_state_);
@@ -547,6 +553,9 @@ void ImGuiApp::trigger_endless_game(const core::EndlessConfig& cfg) {
 }
 
 void ImGuiApp::trigger_give_up() {
+    pending_modals_.clear();
+    game_modal_open_pending_ = false;
+    ack_game_after_records_ = false;
     game_state_.give_up_game();
     renderer_.render(game_state_);
     board_dirty_ = true;
@@ -605,7 +614,7 @@ void ImGuiApp::open_endless_modal() {
 
 void ImGuiApp::open_records_modal(int editable_rank) {
     records_editable_rank_ = editable_rank;
-    std::string init_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+    std::string init_name = common::normalize_player_name(config_.player_name, i18n_);
     std::snprintf(records_name_buf_, sizeof(records_name_buf_), "%s", init_name.c_str());
     if (editable_rank >= 0 && editable_rank < core::HighScoreTable::kCount) {
         scores_.update_rank_name(editable_rank, init_name);
@@ -1305,6 +1314,12 @@ void ImGuiApp::draw_menu_bar() {
 
 void ImGuiApp::draw_game_event_modal() {
     if (pending_modals_.empty()) return;
+    // Defer opening/drawing queued game modals while another modal (About/Rules/Records/etc.)
+    // is active so popups never stack or double-dismiss on Enter/Escape.
+    if (show_records_modal_ || show_explain_modal_ || show_author_modal_ ||
+        show_endless_modal_ || show_path_modal_) {
+        return;
+    }
 
     const auto& ev = pending_modals_.front();
     std::string title;
@@ -1382,7 +1397,7 @@ void ImGuiApp::draw_game_event_modal() {
             if (!pending_modals_.empty()) {
                 game_modal_open_pending_ = true;
             } else if (check_hs && scores_.is_high_score(final_score)) {
-                std::string def_name = config_.player_name.empty() ? i18n_.tr("table.default_player") : config_.player_name;
+                std::string def_name = common::normalize_player_name(config_.player_name, i18n_);
                 int rank = scores_.insert_score(def_name, final_score);
                 if (rank >= 0) {
                     ack_game_after_records_ = true;
@@ -1461,8 +1476,7 @@ void ImGuiApp::draw_records_modal() {
             ImGui::TextUnformatted(prompt.c_str());
             ImGui::SetNextItemWidth(-1.0f);
             if (ImGui::InputText("##player_name_edit", records_name_buf_, sizeof(records_name_buf_))) {
-                std::string nm = records_name_buf_;
-                if (nm.empty()) nm = i18n_.tr("table.default_player");
+                std::string nm = common::normalize_player_name(records_name_buf_, i18n_);
                 scores_.update_rank_name(records_editable_rank_, nm);
             }
         }
@@ -1481,8 +1495,7 @@ void ImGuiApp::draw_records_modal() {
                       gamepad_accept_modal_ || gamepad_cancel_modal_;
         if (accept || !show_records_modal_) {
             if (records_editable_rank_ >= 0 && records_editable_rank_ < core::HighScoreTable::kCount) {
-                std::string nm = records_name_buf_;
-                if (nm.empty()) nm = i18n_.tr("table.default_player");
+                std::string nm = common::normalize_player_name(records_name_buf_, i18n_);
                 scores_.update_rank_name(records_editable_rank_, nm);
                 config_.player_name = nm;
                 save_config_and_scores();
@@ -1787,13 +1800,18 @@ void ImGuiApp::draw_inspector() {
 }
 
 void ImGuiApp::draw_hint_overlay() {
-    if (!show_hint_overlay_ || !game_state_.board_active() || game_state_.in_title_screen()) {
+    if (!show_hint_overlay_ || !game_state_.board_active() ||
+        game_state_.in_title_screen() || game_state_.awaiting_modal()) {
         return;
     }
     int c1 = static_cast<int>(std::lround(game_state_.board().hint_x1()));
     int r1 = static_cast<int>(std::lround(game_state_.board().hint_y1()));
     int c2 = static_cast<int>(std::lround(game_state_.board().hint_x2()));
     int r2 = static_cast<int>(std::lround(game_state_.board().hint_y2()));
+    if (c1 < 1 || c1 > core::Board::kPlayCols || r1 < 1 || r1 > core::Board::kPlayRows ||
+        c2 < 1 || c2 > core::Board::kPlayCols || r2 < 1 || r2 > core::Board::kPlayRows) {
+        return;
+    }
     if (!game_state_.board().cell(c1, r1).occupied || !game_state_.board().cell(c2, r2).occupied) {
         return;
     }

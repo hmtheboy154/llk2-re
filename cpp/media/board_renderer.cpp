@@ -42,8 +42,14 @@ void BoardRenderer::render_title_screen() {
     canvas_.fill_black();
     if (!assets_.is_loaded()) return;
 
-    // Blit Pic_Title (500x375) at ((768 - 500) \ 2, (550 - 375) \ 2 - 20) = (134, 67)
-    blit_to(canvas_, assets_.pic_title(), (WIDTH - 500) / 2, (HEIGHT - 375) / 2 - 20, 500, 375, 0, 0, BlitOp::SrcCopy);
+    // Blit Pic_Title centered using its actual dimensions (default 500x375 -> (134, 67)),
+    // matching VB5 Pic_Title.ScaleWidth / Pic_Title.ScaleHeight so custom mod images center cleanly.
+    const auto& title_surf = assets_.pic_title();
+    if (title_surf.valid()) {
+        int dst_x = (WIDTH - title_surf.width) / 2;
+        int dst_y = (HEIGHT - title_surf.height) / 2 - 20;
+        blit_to(canvas_, title_surf, dst_x, dst_y, title_surf.width, title_surf.height, 0, 0, BlitOp::SrcCopy);
+    }
 
     // Blit studio banner (290x25 from Pic_Data at src (220, 0)) at ((768 - 290) \ 2, 550 - 30) = (239, 520)
     blit_to(canvas_, assets_.pic_data(), (WIDTH - 290) / 2, HEIGHT - 30, 290, 25, 220, 0, BlitOp::SrcCopy);
@@ -54,8 +60,13 @@ void BoardRenderer::rebuild_base_cache(const core::GameState& state) {
     if (!assets_.is_loaded()) return;
 
     int lvl = std::clamp(state.level(), 0, 6);
-    // 1. Background image Pic_Level(Level) (600x450) centered at (84, 50)
-    blit_to(base_cache_, assets_.pic_level(lvl), (WIDTH - 600) / 2, (HEIGHT - 450) / 2, 600, 450, 0, 0, BlitOp::SrcCopy);
+    // 1. Background image Pic_Level(Level) centered using its actual dimensions (default 600x450 -> (84, 50))
+    const auto& bg_surf = assets_.pic_level(lvl);
+    if (bg_surf.valid()) {
+        int dst_x = (WIDTH - bg_surf.width) / 2;
+        int dst_y = (HEIGHT - bg_surf.height) / 2;
+        blit_to(base_cache_, bg_surf, dst_x, dst_y, bg_surf.width, bg_surf.height, 0, 0, BlitOp::SrcCopy);
+    }
 
     const auto& data_surf = assets_.pic_data();
     const auto& mj_surf = assets_.pic_mjdata();
@@ -79,10 +90,18 @@ void BoardRenderer::rebuild_base_cache(const core::GameState& state) {
     // Timer border box: Line (anchor - 2, 6)-(anchor + 301, 24), QBColor(14) (#FFFF00), B
     draw_hollow_rect_to(base_cache_, anchor - 2, 6, anchor + 301, 24, 255, 255, 0);
 
-    // Timer bar fill
+    // Timer bar fill (VB5 CLng / x87 __vbaFpI4 uses round-half-to-even banker's rounding)
     int rem_sec = state.remaining_seconds();
     if (rem_sec > 0 && state.time_left() > 0.0f) {
-        int bar_w = static_cast<int>(std::lround((static_cast<double>(rem_sec) / static_cast<double>(state.time_left())) * 300.0));
+        auto vb5_round_even = [](double v) noexcept -> int {
+            double f = std::floor(v);
+            double frac = v - f;
+            if (frac > 0.5) return static_cast<int>(f) + 1;
+            if (frac < 0.5) return static_cast<int>(f);
+            int lo = static_cast<int>(f);
+            return (lo & 1) ? (lo + 1) : lo;
+        };
+        int bar_w = vb5_round_even((static_cast<double>(rem_sec) * 300.0) / static_cast<double>(state.time_left()));
         bar_w = std::clamp(bar_w, 0, 300);
         if (bar_w > 0) {
             blit_to(base_cache_, data_surf, anchor, 8, bar_w, 15, 20, 25, BlitOp::SrcCopy);

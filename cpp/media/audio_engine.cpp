@@ -450,6 +450,11 @@ void AudioEngine::close_ost_stream_locked() {
         delete m;
         ost_mp3_ = nullptr;
     }
+    ost_channels_ = 2;
+    ost_sample_rate_ = SAMPLE_RATE;
+    ost_resample_frames_ = 0;
+    ost_resample_pos_ = 0.0;
+    ost_eof_ = false;
 }
 
 bool AudioEngine::open_ost_stream(const std::filesystem::path& ost_path) {
@@ -462,38 +467,117 @@ bool AudioEngine::open_ost_stream(const std::filesystem::path& ost_path) {
     std::lock_guard<std::mutex> lock(audio_mutex_);
     close_ost_stream_locked();
 
+    uint32_t channels = 0;
+    uint32_t sample_rate = 0;
     if (ext == ".flac") {
         drflac* f = drflac_open_file(ost_path.string().c_str(), nullptr);
         if (!f) return false;
+        if (f->channels == 0 || f->sampleRate == 0) {
+            drflac_close(f);
+            return false;
+        }
         ost_flac_ = f;
-        ost_channels_ = std::max<uint32_t>(1, f->channels);
-        ost_finished_.store(false, std::memory_order_release);
-        ost_playing_.store(true, std::memory_order_release);
-        return true;
+        channels = f->channels;
+        sample_rate = f->sampleRate;
     } else if (ext == ".wav") {
         auto* w = new drwav{};
         if (!drwav_init_file(w, ost_path.string().c_str(), nullptr)) {
             delete w;
             return false;
         }
+        if (w->channels == 0 || w->sampleRate == 0) {
+            drwav_uninit(w);
+            delete w;
+            return false;
+        }
         ost_wav_ = w;
-        ost_channels_ = std::max<uint32_t>(1, w->channels);
-        ost_finished_.store(false, std::memory_order_release);
-        ost_playing_.store(true, std::memory_order_release);
-        return true;
+        channels = w->channels;
+        sample_rate = w->sampleRate;
     } else if (ext == ".mp3") {
         auto* m = new drmp3{};
         if (!drmp3_init_file(m, ost_path.string().c_str(), nullptr)) {
             delete m;
             return false;
         }
+        if (m->channels == 0 || m->sampleRate == 0) {
+            drmp3_uninit(m);
+            delete m;
+            return false;
+        }
         ost_mp3_ = m;
-        ost_channels_ = std::max<uint32_t>(1, m->channels);
-        ost_finished_.store(false, std::memory_order_release);
-        ost_playing_.store(true, std::memory_order_release);
-        return true;
+        channels = m->channels;
+        sample_rate = m->sampleRate;
+    } else {
+        return false;
     }
-    return false;
+
+    ost_channels_ = channels;
+    ost_sample_rate_ = sample_rate;
+    constexpr size_t kDecodeChunkFrames = 512;
+    if (ost_channels_ != 2) {
+        ost_decode_buf_.resize(kDecodeChunkFrames * static_cast<size_t>(ost_channels_));
+    }
+    if (ost_sample_rate_ != static_cast<uint32_t>(SAMPLE_RATE)) {
+        ost_resample_buf_.resize(4096 * 2);
+    }
+    ost_resample_frames_ = 0;
+    ost_resample_pos_ = 0.0;
+    ost_eof_ = false;
+    ost_finished_.store(false, std::memory_order_release);
+    ost_playing_.store(true, std::memory_order_release);
+    return true;
+}
+
+uint64_t AudioEngine::read_ost_stereo_frames_locked(float* dst_stereo, uint64_t count) {
+    if (!dst_stereo || count == 0) return 0;
+    auto* flac = static_cast<drflac*>(ost_flac_);
+    auto* wav = static_cast<drwav*>(ost_wav_);
+    auto* mp3 = static_cast<drmp3*>(ost_mp3_);
+    if (!flac && !wav && !mp3) return 0;
+
+    auto read_raw = [&](uint64_t frames, float* out) -> uint64_t {
+        if (flac) return drflac_read_pcm_frames_f32(flac, static_cast<drflac_uint64>(frames), out);
+        if (wav) return drwav_read_pcm_frames_f32(wav, static_cast<drwav_uint64>(frames), out);
+        if (mp3) return drmp3_read_pcm_frames_f32(mp3, static_cast<drmp3_uint64>(frames), out);
+        return 0;
+    };
+
+    if (ost_channels_ == 2) {
+        return read_raw(count, dst_stereo);
+    }
+
+    const uint32_t ch = ost_channels_;
+    if (ch == 0 || ost_decode_buf_.size() < ch) return 0;
+    const uint64_t chunk_cap = static_cast<uint64_t>(ost_decode_buf_.size() / ch);
+    uint64_t total_read = 0;
+    while (total_read < count) {
+        uint64_t want = std::min(count - total_read, chunk_cap);
+        uint64_t got = read_raw(want, ost_decode_buf_.data());
+        if (got == 0) break;
+        if (ch == 1) {
+            for (uint64_t i = 0; i < got; ++i) {
+                float s = ost_decode_buf_[i];
+                dst_stereo[(total_read + i) * 2 + 0] = s;
+                dst_stereo[(total_read + i) * 2 + 1] = s;
+            }
+        } else {
+            const float scale = 1.0f / static_cast<float>((ch + 1) / 2);
+            for (uint64_t i = 0; i < got; ++i) {
+                const float* frame = ost_decode_buf_.data() + i * ch;
+                float l = 0.0f;
+                float r = 0.0f;
+                for (uint32_t c = 0; c < ch; ++c) {
+                    if ((c & 1u) == 0u) l += frame[c];
+                    else r += frame[c];
+                }
+                dst_stereo[(total_read + i) * 2 + 0] = l * scale;
+                dst_stereo[(total_read + i) * 2 + 1] = r * scale;
+            }
+        }
+        total_read += got;
+        if (got < want) break;
+    }
+    return total_read;
 }
 
 bool AudioEngine::init(const AssetManager& assets, const core::Config& cfg, std::string* err_out) {
@@ -745,36 +829,56 @@ void AudioEngine::mix_audio_frames(float* out_stereo_frames, int num_frames) {
     if (lock.owns_lock()) {
         // 1A. Stream Lossless OST Audio (FLAC / WAV / MP3) if active
         if (ost_playing_.load(std::memory_order_acquire) && (ost_flac_ || ost_wav_ || ost_mp3_)) {
-            auto* flac = static_cast<drflac*>(ost_flac_);
-            auto* wav = static_cast<drwav*>(ost_wav_);
-            auto* mp3 = static_cast<drmp3*>(ost_mp3_);
-            uint64_t frames_read = 0;
-            if (ost_channels_ == 2) {
-                if (flac) {
-                    frames_read = drflac_read_pcm_frames_f32(flac, static_cast<drflac_uint64>(num_frames), out_stereo_frames);
-                } else if (wav) {
-                    frames_read = drwav_read_pcm_frames_f32(wav, static_cast<drwav_uint64>(num_frames), out_stereo_frames);
-                } else if (mp3) {
-                    frames_read = drmp3_read_pcm_frames_f32(mp3, static_cast<drmp3_uint64>(num_frames), out_stereo_frames);
+            if (ost_sample_rate_ == static_cast<uint32_t>(SAMPLE_RATE)) {
+                uint64_t frames_read = read_ost_stereo_frames_locked(
+                    out_stereo_frames, static_cast<uint64_t>(num_frames));
+                if (frames_read < static_cast<uint64_t>(num_frames)) {
+                    close_ost_stream_locked();
+                    ost_finished_.store(true, std::memory_order_release);
                 }
-            } else if (ost_channels_ == 1) {
-                float mono_stack[2048];
-                int chunk_lim = std::min(num_frames, 2048);
-                if (flac) {
-                    frames_read = drflac_read_pcm_frames_f32(flac, static_cast<drflac_uint64>(chunk_lim), mono_stack);
-                } else if (wav) {
-                    frames_read = drwav_read_pcm_frames_f32(wav, static_cast<drwav_uint64>(chunk_lim), mono_stack);
-                } else if (mp3) {
-                    frames_read = drmp3_read_pcm_frames_f32(mp3, static_cast<drmp3_uint64>(chunk_lim), mono_stack);
+            } else if (ost_resample_buf_.size() >= 4) {
+                const size_t cap_frames = ost_resample_buf_.size() / 2;
+                const double step = static_cast<double>(ost_sample_rate_) / static_cast<double>(SAMPLE_RATE);
+                int out_written = 0;
+                for (; out_written < num_frames; ++out_written) {
+                    size_t idx = static_cast<size_t>(ost_resample_pos_);
+                    while (idx + 1 >= ost_resample_frames_ && !ost_eof_) {
+                        size_t drop = std::min(idx, ost_resample_frames_);
+                        size_t rem = ost_resample_frames_ - drop;
+                        if (rem > 0 && drop > 0) {
+                            std::memmove(ost_resample_buf_.data(),
+                                         ost_resample_buf_.data() + drop * 2,
+                                         rem * 2 * sizeof(float));
+                        }
+                        ost_resample_pos_ -= static_cast<double>(drop);
+                        if (ost_resample_pos_ < 0.0) ost_resample_pos_ = 0.0;
+                        ost_resample_frames_ = rem;
+
+                        uint64_t want = static_cast<uint64_t>(cap_frames - ost_resample_frames_);
+                        if (want == 0) break;
+                        uint64_t got = read_ost_stereo_frames_locked(
+                            ost_resample_buf_.data() + ost_resample_frames_ * 2, want);
+                        ost_resample_frames_ += static_cast<size_t>(got);
+                        if (got < want) {
+                            ost_eof_ = true;
+                        }
+                        idx = static_cast<size_t>(ost_resample_pos_);
+                    }
+                    if (idx >= ost_resample_frames_) {
+                        break;
+                    }
+                    size_t idx1 = std::min(idx + 1, ost_resample_frames_ - 1);
+                    float frac = static_cast<float>(ost_resample_pos_ - static_cast<double>(idx));
+                    const float* f0 = ost_resample_buf_.data() + idx * 2;
+                    const float* f1 = ost_resample_buf_.data() + idx1 * 2;
+                    out_stereo_frames[out_written * 2 + 0] = f0[0] + (f1[0] - f0[0]) * frac;
+                    out_stereo_frames[out_written * 2 + 1] = f0[1] + (f1[1] - f0[1]) * frac;
+                    ost_resample_pos_ += step;
                 }
-                for (uint64_t i = 0; i < frames_read; ++i) {
-                    out_stereo_frames[i * 2 + 0] = mono_stack[i];
-                    out_stereo_frames[i * 2 + 1] = mono_stack[i];
+                if (out_written < num_frames) {
+                    close_ost_stream_locked();
+                    ost_finished_.store(true, std::memory_order_release);
                 }
-            }
-            if (frames_read < static_cast<uint64_t>(num_frames)) {
-                close_ost_stream_locked();
-                ost_finished_.store(true, std::memory_order_release);
             }
         }
         // 1B. Render Embedded SoundFont MIDI in 64-frame blocks for sample-accurate event timing

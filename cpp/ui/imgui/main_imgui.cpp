@@ -337,6 +337,16 @@ int main(int argc, char* argv[]) {
         gs.on_mouse_down(1, 21.0f + c2 * 40 + 10, 6.0f + r2 * 50 + 10, t + 10);
         app.render_frame();
 
+        // 6b. Regression: draw_hint_overlay() with hint coordinates reset to -1 must not crash
+        {
+            app.set_hint_highlight(true);
+            gs.board().clear_all();
+            app.render_frame();
+            app.set_hint_highlight(false);
+            app.trigger_new_game();
+            app.render_frame();
+        }
+
         if (!screenshot_path.empty()) {
             app.set_inspector_visible(true);
             app.render_frame(); // 1st frame computes AutoResize window bounds
@@ -379,6 +389,25 @@ int main(int argc, char* argv[]) {
             app.shutdown();
             audio.shutdown();
             return 4;
+        }
+
+        // 8b. Regression: timer expiring while About modal is open must defer game modal cleanly
+        {
+            llk2::core::EndlessConfig timed_cfg;
+            timed_cfg.type = llk2::core::EndlessModeType::AllLevels;
+            timed_cfg.no_time_limit = false;
+            timed_cfg.unlimited_shuffle = true;
+            app.trigger_endless_game(timed_cfg);
+            app.open_author_modal();
+            app.render_frame();
+            gs.tick(llk2::ui::common::now_steady_ms() + 610000);
+            app.render_frame();
+            if (!gs.awaiting_modal()) {
+                std::fprintf(stderr, "[FAIL] llk2-imgui smoke_test: timeout while Author open did not pause game\n");
+                app.shutdown();
+                audio.shutdown();
+                return 5;
+            }
         }
 
         app.trigger_give_up();

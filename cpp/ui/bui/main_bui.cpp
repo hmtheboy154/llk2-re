@@ -298,6 +298,42 @@ int main(int argc, char* argv[]) {
             return 9;
         }
 
+        // 10b. Regression: timer expiring while About/Rules/Records modal is open must display
+        // the queued TimeoutGameOverModal as soon as that modal closes (never freeze awaiting_modal!).
+        {
+            llk2::core::EndlessConfig timed_cfg;
+            timed_cfg.type = llk2::core::EndlessModeType::AllLevels;
+            timed_cfg.no_time_limit = false;
+            timed_cfg.unlimited_shuffle = true;
+            app.trigger_endless_game(timed_cfg);
+            app.open_author_modal();
+            app.render_headless_frame();
+            gs.tick(llk2::ui::common::now_steady_ms() + 610000);
+            app.render_headless_frame();
+            if (!gs.awaiting_modal() || !app.is_modal_open()) {
+                std::fprintf(stderr, "[FAIL] llk2-bui smoke_test: timeout while Author open did not queue modal\n");
+                app.shutdown();
+                audio.shutdown();
+                return 10;
+            }
+            app.close_active_modal();
+            app.render_headless_frame();
+            if (!app.is_modal_open()) {
+                std::fprintf(stderr, "[FAIL] llk2-bui smoke_test: closing Author lost queued TimeoutGameOverModal\n");
+                app.shutdown();
+                audio.shutdown();
+                return 10;
+            }
+            app.simulate_key("Return");
+            app.render_headless_frame();
+            if (gs.awaiting_modal() || app.is_modal_open() || !gs.in_title_screen()) {
+                std::fprintf(stderr, "[FAIL] llk2-bui smoke_test: queued TimeoutGameOverModal did not dismiss cleanly\n");
+                app.shutdown();
+                audio.shutdown();
+                return 10;
+            }
+        }
+
         app.set_hint_highlight(false);
         app.set_inspector_visible(false);
 

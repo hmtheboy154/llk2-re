@@ -6,9 +6,13 @@
 
 #undef NDEBUG
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <limits>
 
 using namespace llk2::core;
 
@@ -69,6 +73,59 @@ static void test_hst_and_json_persistence() {
 
     std::filesystem::remove(hst_path);
     std::filesystem::remove(json_path);
+
+    // Regression: malformed scores.json & corrupt NaN/Inf/negative d4s.hst must never crash
+    {
+        auto bad_json = tmp_dir / "llk2_test_bad_scores.json";
+        {
+            std::ofstream f(bad_json, std::ios::trunc);
+            f << R"([{"name":"Bad","score":"---"}])";
+        }
+        HighScoreTable bad_tbl;
+        assert(!bad_tbl.load_json(bad_json));
+
+        {
+            std::ofstream f(bad_json, std::ios::trunc);
+            f << R"([{"name":"Overflow","score":1e999}])";
+        }
+        assert(!bad_tbl.load_json(bad_json));
+
+        {
+            std::ofstream f(bad_json, std::ios::trunc);
+            f << R"([{"name":"Neg","score":-42.0}])";
+        }
+        assert(bad_tbl.load_json(bad_json));
+        assert(bad_tbl.entries()[0].score == 0.0f);
+        std::filesystem::remove(bad_json);
+
+        auto bad_hst = tmp_dir / "llk2_test_bad_d4s.hst";
+        {
+            std::array<char, HighScoreTable::kLegacyFileBytes> raw{};
+            raw.fill(' ');
+            float vals[3] = {
+                std::numeric_limits<float>::quiet_NaN(),
+                std::numeric_limits<float>::infinity(),
+                -100.0f
+            };
+            for (int i = 0; i < 3; ++i) {
+                std::memcpy(raw.data() + i * HighScoreTable::kLegacyRecordBytes + 8, &vals[i], sizeof(float));
+            }
+            for (int i = 3; i < HighScoreTable::kCount; ++i) {
+                float z = 0.0f;
+                std::memcpy(raw.data() + i * HighScoreTable::kLegacyRecordBytes + 8, &z, sizeof(float));
+            }
+            std::ofstream f(bad_hst, std::ios::binary | std::ios::trunc);
+            f.write(raw.data(), static_cast<std::streamsize>(raw.size()));
+        }
+        HighScoreTable hst_tbl;
+        assert(hst_tbl.load_legacy_hst(bad_hst));
+        for (int i = 0; i < HighScoreTable::kCount; ++i) {
+            assert(std::isfinite(hst_tbl.entries()[i].score) && hst_tbl.entries()[i].score == 0.0f);
+        }
+        assert(!hst_tbl.is_high_score(std::numeric_limits<float>::quiet_NaN()));
+        assert(!hst_tbl.is_high_score(std::numeric_limits<float>::infinity()));
+        std::filesystem::remove(bad_hst);
+    }
 }
 
 static void test_config_and_i18n() {
@@ -230,6 +287,68 @@ static void test_gamestate_progression() {
     assert(!gs.animating_link());
     assert(gs.sel1_c() == 4 && gs.sel1_r() == 1);
     assert(gs.last_tick_ms() == tick_before + 70.0f);
+
+    // Regression: matching the final pair at 599.9s (before 200ms flash crosses 600.0s) must award
+    // the pre-flash +1 time bonus (matching D4s.exe v1.02) and NEVER produce a negative bonus!
+    {
+        GameState late_gs;
+        uint64_t t = 1000;
+        late_gs.start_new_game(t);
+        late_gs.board().clear_all();
+        late_gs.board().cell(2, 2) = {true, 1, 1};
+        late_gs.board().cell(3, 2) = {true, 1, 1};
+        late_gs.board().set_tiles_left(2);
+        late_gs.tick(t + 599900); // 599.9s elapsed -> 1 second left
+        assert(late_gs.remaining_seconds() == 1);
+
+        late_gs.on_mouse_down(1, 21.0f + 2 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        late_gs.on_mouse_down(1, 21.0f + 3 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        assert(late_gs.animating_link());
+        // Flash completes after 600.0s (601.5s wall time due to a frame stall / window drag)
+        late_gs.tick(t + 601500);
+        assert(late_gs.remaining_seconds() == 0); // clamped, never negative
+        assert(late_gs.awaiting_modal());
+        auto evs2 = late_gs.consume_events();
+        bool saw_clear = false;
+        for (const auto& ev : evs2) {
+            if (ev.type == GameEventType::StageClearModal) {
+                saw_clear = true;
+                assert(ev.bonus == 1);
+                assert(ev.total_score == 21.0f);
+            }
+        }
+        assert(saw_clear);
+    }
+
+    // Regression: non-final pair matched at 599.9s whose 200ms flash ends after 600.0s must
+    // immediately trigger TimeoutGameOverModal on completion instead of allowing extra moves.
+    {
+        GameState late_gs2;
+        uint64_t t = 1000;
+        late_gs2.start_new_game(t);
+        late_gs2.board().clear_all();
+        late_gs2.board().cell(2, 2) = {true, 1, 1};
+        late_gs2.board().cell(3, 2) = {true, 1, 1};
+        late_gs2.board().cell(5, 2) = {true, 2, 2};
+        late_gs2.board().cell(6, 2) = {true, 2, 2};
+        late_gs2.board().set_tiles_left(4);
+        late_gs2.tick(t + 599900);
+        late_gs2.on_mouse_down(1, 21.0f + 2 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        late_gs2.on_mouse_down(1, 21.0f + 3 * 40 + 10, 6.0f + 2 * 50 + 10, t + 599900);
+        assert(late_gs2.animating_link());
+        late_gs2.tick(t + 600200);
+        assert(!late_gs2.animating_link());
+        assert(late_gs2.remaining_seconds() == 0);
+        assert(late_gs2.awaiting_modal());
+        auto evs2 = late_gs2.consume_events();
+        bool saw_timeout = false;
+        for (const auto& ev : evs2) {
+            if (ev.type == GameEventType::TimeoutGameOverModal) {
+                saw_timeout = true;
+            }
+        }
+        assert(saw_timeout);
+    }
 }
 
 static void clear_current_stage(GameState& gs, uint64_t& t_ms) {
@@ -381,6 +500,8 @@ static void test_endless_mode_and_fullscreen_config() {
         }
         assert(interior_idx == 24 && boundary_id == 25);
         assert(!gs.board().has_valid_move());
+        assert(gs.board().hint_x1() < 0.0f && gs.board().hint_y1() < 0.0f);
+        assert(gs.board().hint_x2() < 0.0f && gs.board().hint_y2() < 0.0f);
 
         // Add one immediately clickable pair at (14, 2) & (14, 3) outside the 8x6 block
         gs.board().cell(14, 2) = {true, int16_t(30), int16_t(30)};
@@ -540,6 +661,15 @@ static void test_keyboard_cursor_navigation() {
     assert(gs.cursor_c() == 8 && gs.cursor_r() == 2);
     gs.activate_cursor(t += 10);
     assert(gs.animating_link());
+
+    // Regression: keyboard/gamepad cancel_selection() during the 200ms match flash must be a no-op
+    // (must NOT clear sel1/sel2 mid-flash or emit SFX 201 that cuts off the match chime!).
+    gs.consume_events();
+    gs.cancel_selection();
+    assert(gs.animating_link());
+    assert(gs.sel1_c() == 2 && gs.sel1_r() == 2);
+    assert(gs.sel2_c() == 8 && gs.sel2_r() == 2);
+    assert(gs.consume_events().empty());
 
     // After 200ms link flash completes and removes (2, 2) & (8, 2), cursor snaps to a remaining tile!
     gs.tick(t += 250);

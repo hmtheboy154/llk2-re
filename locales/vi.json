@@ -32,7 +32,7 @@
   "menu.settings.track_103": "Bài 3: Air Supply - Making Love Out Of Nothing At All",
 
   "menu.settings.midi_device": "Thiết bị phát nhạc",
-  "menu.settings.midi_ost": "Nhạc OST gốc (FLAC/MP3)",
+  "menu.settings.midi_ost": "Nhạc OST gốc (FLAC/WAV/MP3)",
   "menu.settings.midi_native": "Thiết bị MIDI hệ thống",
   "menu.settings.midi_embedded": "Bộ tổng hợp SoundFont tích hợp",
   "menu.settings.download_soundfont": "Tải GeneralUser-GS.sf2 (31 MB)...",

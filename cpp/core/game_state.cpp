@@ -102,6 +102,7 @@ void GameState::init_current_stage_board() {
     awaiting_modal_ = false;
     animating_link_ = false;
     last_tick_ms_ = 0.0f;
+    match_start_tick_ms_ = 0.0f;
     clear_selection();
 }
 
@@ -209,6 +210,7 @@ void GameState::give_up_game() {
     in_title_screen_ = true;
     awaiting_modal_ = false;
     animating_link_ = false;
+    match_start_tick_ms_ = 0.0f;
     hover_c_ = -1;
     hover_r_ = -1;
     cursor_active_ = false;
@@ -222,7 +224,7 @@ int GameState::remaining_seconds() const noexcept {
         return static_cast<int>(time_left_);
     }
     int elapsed_sec = static_cast<int>(last_tick_ms_) / 1000;
-    return static_cast<int>(time_left_) - elapsed_sec;
+    return std::max(0, static_cast<int>(time_left_) - elapsed_sec);
 }
 
 void GameState::on_mouse_move(float x, float y) {
@@ -292,7 +294,7 @@ void GameState::select_tile_at(int col, int row, uint64_t now_ms) {
 }
 
 void GameState::cancel_selection() {
-    if (!board_active_ || in_title_screen_ || awaiting_modal_) {
+    if (!board_active_ || in_title_screen_ || awaiting_modal_ || animating_link_) {
         return;
     }
     if (sel1_c_ > 0) {
@@ -551,6 +553,12 @@ void GameState::process_selection(uint64_t now_ms) {
     if (sel2_c_ <= 0) {
         return;
     }
+    if (now_ms > last_wall_ms_) {
+        if (!no_time_limit_) {
+            last_tick_ms_ += static_cast<float>(now_ms - last_wall_ms_);
+        }
+        last_wall_ms_ = now_ms;
+    }
     int c1 = sel1_c_;
     int r1 = sel1_r_;
     int c2 = sel2_c_;
@@ -561,6 +569,9 @@ void GameState::process_selection(uint64_t now_ms) {
         events_.push_back(GameEvent{GameEventType::PlaySfx, 203});
         animating_link_ = true;
         link_flash_until_ms_ = now_ms + kLinkFlashDurationMs;
+        // Snapshot elapsed ms before the 200ms link flash (matching D4s.exe v1.02 GameLoop,
+        // which updates LastTick before ProcessSelection / DelayMs 200).
+        match_start_tick_ms_ = last_tick_ms_;
         pending_c1_ = c1;
         pending_r1_ = r1;
         pending_c2_ = c2;
@@ -573,6 +584,20 @@ void GameState::process_selection(uint64_t now_ms) {
         events_.push_back(GameEvent{GameEventType::PlaySfx, 204});
         clear_selection();
     }
+}
+
+void GameState::trigger_timeout_game_over() {
+    events_.push_back(GameEvent{GameEventType::PlaySfx, 204});
+    int bonus = unlimited_shuffle_ ? 0 : (lives_ * 50);
+    score_ += static_cast<float>(bonus);
+    awaiting_modal_ = true;
+    quit_after_modal_ = true;
+    hover_c_ = -1;
+    hover_r_ = -1;
+    events_.push_back(GameEvent{
+        GameEventType::TimeoutGameOverModal, 0, 0, bonus, bonus, score_,
+        endless_active_, !endless_active_, level_
+    });
 }
 
 bool GameState::complete_matched_pair(uint64_t now_ms) {
@@ -601,7 +626,11 @@ bool GameState::complete_matched_pair(uint64_t now_ms) {
         if (!unlimited_shuffle_) {
             lives_ += 1;
         }
-        int rem_bonus = no_time_limit_ ? 0 : remaining_seconds();
+        int rem_bonus = 0;
+        if (!no_time_limit_) {
+            int elapsed_sec = static_cast<int>(match_start_tick_ms_) / 1000;
+            rem_bonus = std::max(0, static_cast<int>(time_left_) - elapsed_sec);
+        }
         if (endless_active_) {
             score_ += static_cast<float>(rem_bonus);
             board_active_ = false;
@@ -661,6 +690,10 @@ bool GameState::complete_matched_pair(uint64_t now_ms) {
             });
         }
     }
+    if (board_.tiles_left() >= 1 && !awaiting_modal_ &&
+        !no_time_limit_ && last_tick_ms_ >= time_left_ * 1000.0f) {
+        trigger_timeout_game_over();
+    }
     return did_deadlock_shuffle;
 }
 
@@ -695,17 +728,7 @@ void GameState::tick(uint64_t now_ms) {
 
     // Check timeout: If LastTick >= TimeLeft * 1000 Then GameState = 3 (TimeoutOver, slot 23)
     if (!no_time_limit_ && last_tick_ms_ >= time_left_ * 1000.0f) {
-        events_.push_back(GameEvent{GameEventType::PlaySfx, 204});
-        int bonus = unlimited_shuffle_ ? 0 : (lives_ * 50);
-        score_ += static_cast<float>(bonus);
-        awaiting_modal_ = true;
-        quit_after_modal_ = true;
-        hover_c_ = -1;
-        hover_r_ = -1;
-        events_.push_back(GameEvent{
-            GameEventType::TimeoutGameOverModal, 0, 0, bonus, bonus, score_,
-            endless_active_, !endless_active_, level_
-        });
+        trigger_timeout_game_over();
     }
 }
 
